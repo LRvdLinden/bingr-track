@@ -41,7 +41,9 @@ De repo is openbaar, dus bouwresultaten staan nooit onversleuteld op GitHub. De 
 Populair en zoeken (⌘K of `/`); Lijsten heeft Kijklijst, Slimme lijsten, Mijn lijsten, Vind ik leuk, Gedeeld, Geschiedenis, Bibliotheek, Beoordelingen en Statistieken. Routes:
 `#tab` of `#tab/subroute`. Op desktop (≥ 900 px, niet in de schil) staat links een vaste zijbalk met groepen en subitems; per kaart verschijnt bij hover een ⋮-menu.
 De iOS- en Android-apps zijn schillen die `https://track.bingr.online/?shell=ios|android` laden: zie `docs/SHELL.md`.
-Zonder Trakt-client-ID of koppeling toont Track voorbeeldgegevens en een koppelinstructie.
+Zonder Bingr-sessie toont Track alleen een inlogscherm (inlogpoort, zie docs/SHELL.md); voorbeeldgegevens bestaan alleen in de tests. Zonder Trakt-koppeling toont Track na het inloggen een koppelinstructie.
+
+Talen: 11 (en, nl, de, fr, es, it, pt, tr, pl, ar, zh-Hans). Bron: `tools/i18n/` (`web_a.py`, `web_b.py`, `native.py`); `python3 tools/i18n/gen_web.py` en `python3 tools/i18n/gen_native.py` maken `web/i18n.js`, de xcstrings en de Android-strings.
 
 - Bestanden: `index.html`, `track.css`, `app.js` (schermen), `data.js` (Trakt en voorbeeldgegevens), `logic.js` (zuivere hulpfuncties),
   `i18n.js`, `bingr.js` (Bingr-account en profielen), `trakt-core.js` (Trakt-motor), `config.js` (publieke configuratie).

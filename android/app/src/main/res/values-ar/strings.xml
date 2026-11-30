@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_today">اليوم</string>
+    <string name="tab_calendar">التقويم</string>
+    <string name="tab_discover">اكتشف</string>
+    <string name="tab_lists">القوائم</string>
+    <string name="tab_settings">الإعدادات</string>
+    <string name="profile_menu">قائمة الملف الشخصي</string>
+    <string name="menu_switch_profile">تبديل الملف الشخصي</string>
+    <string name="menu_manage_profiles">إدارة الملفات الشخصية</string>
+    <string name="menu_settings">الإعدادات</string>
+    <string name="menu_account">الحساب</string>
+    <string name="menu_support">الدعم</string>
+    <string name="menu_sign_out">تسجيل الخروج</string>
+    <string name="sign_out_title">هل تريد تسجيل الخروج من Bingr على هذا الجهاز؟</string>
+    <string name="cancel">إلغاء</string>
+    <string name="back">رجوع</string>
+    <string name="row_account">حساب Bingr</string>
+    <string name="row_trakt">Trakt</string>
+    <string name="row_sync">المزامنة</string>
+    <string name="row_support">الدعم</string>
+    <string name="row_version">الإصدار</string>
+    <string name="row_profile">الملف الشخصي</string>
+    <string name="status_connected">متصل</string>
+    <string name="status_signed_out">لم يتم تسجيل الدخول</string>
+    <string name="trakt_checking">جارٍ التحقق…</string>
+    <string name="trakt_link">ربط</string>
+    <string name="trakt_unavailable">غير متاح</string>
+    <string name="trakt_linked">مرتبط</string>
+    <string name="trakt_relink">إعادة الربط</string>
+    <string name="trakt_via_bingr">مرتبط عبر Bingr</string>
+    <string name="unlink_title">هل تريد إلغاء ربط Trakt؟</string>
+    <string name="unlink">إلغاء الربط</string>
+    <string name="sync_never">ليس بعد</string>
+    <string name="sync_just_now">الآن</string>
+    <string name="sync_pending">قيد الانتظار: %d</string>
+    <string name="sync_error">خطأ</string>
+    <string name="account_manage">إدارة الحساب على bingr.online</string>
+    <string name="section_discover">اكتشف</string>
+    <string name="more_apps_title">المزيد من تطبيقات المطوّر</string>
+    <string name="more_apps_subtitle">تطبيقات لأجهزة iPhone وiPad وApple TV وHomey</string>
+    <string name="more_apps_view">عرض</string>
+    <string name="offline_title">لا يوجد اتصال</string>
+    <string name="offline_body">يحتاج Bingr Track إلى اتصال بالإنترنت لعرض قوائمك وتقويمك.</string>
+    <string name="retry">أعد المحاولة</string>
+    <string name="no_browser">لا يوجد متصفح متاح.</string>
+</resources>

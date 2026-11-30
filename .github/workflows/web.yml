@@ -255,7 +255,7 @@ jobs:
           code=$(curl -sL --max-time 20 -o /tmp/site.html -w '%{http_code}' "$url" || true)
           if grep -q 'name="bingr-app" content="track"' /tmp/site.html 2>/dev/null; then
             echo "::notice::$url toont Bingr Track (HTTP $code)"
-            for p in track.css app.js data.js logic.js i18n.js trakt-core.js bingr.js config.js favicon.svg; do
+            for p in track.css app.js data.js logic.js i18n.js trakt-core.js bingr.js config.js favicon.ico favicon-32.png apple-touch-icon.png icon-192.png icon-512.png manifest.webmanifest; do
               c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url$p"); [ "$c" = 200 ] && echo "::notice::/$p: 200" || { echo "::error::/$p gaf HTTP $c"; exit 1; }
             done
             live=$(curl -sL --max-time 20 "${url}config.js" | tr -d '\n ')

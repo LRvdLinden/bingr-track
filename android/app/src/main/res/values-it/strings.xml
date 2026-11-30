@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_today">Oggi</string>
+    <string name="tab_calendar">Agenda</string>
+    <string name="tab_discover">Scopri</string>
+    <string name="tab_lists">Liste</string>
+    <string name="tab_settings">Impostazioni</string>
+    <string name="profile_menu">Menu del profilo</string>
+    <string name="menu_switch_profile">Cambia profilo</string>
+    <string name="menu_manage_profiles">Gestisci profili</string>
+    <string name="menu_settings">Impostazioni</string>
+    <string name="menu_account">Account</string>
+    <string name="menu_support">Assistenza</string>
+    <string name="menu_sign_out">Esci</string>
+    <string name="sign_out_title">Uscire da Bingr su questo dispositivo?</string>
+    <string name="cancel">Annulla</string>
+    <string name="back">Indietro</string>
+    <string name="row_account">Account Bingr</string>
+    <string name="row_trakt">Trakt</string>
+    <string name="row_sync">Sincronizzazione</string>
+    <string name="row_support">Assistenza</string>
+    <string name="row_version">Versione</string>
+    <string name="row_profile">Profilo</string>
+    <string name="status_connected">Connesso</string>
+    <string name="status_signed_out">Non connesso</string>
+    <string name="trakt_checking">Controllo…</string>
+    <string name="trakt_link">Collega</string>
+    <string name="trakt_unavailable">Non disponibile</string>
+    <string name="trakt_linked">Collegato</string>
+    <string name="trakt_relink">Ricollega</string>
+    <string name="trakt_via_bingr">Collegato tramite Bingr</string>
+    <string name="unlink_title">Scollegare Trakt?</string>
+    <string name="unlink">Scollega</string>
+    <string name="sync_never">Non ancora</string>
+    <string name="sync_just_now">Adesso</string>
+    <string name="sync_pending">In attesa: %d</string>
+    <string name="sync_error">Errore</string>
+    <string name="account_manage">Gestisci l’account su bingr.online</string>
+    <string name="section_discover">Scopri</string>
+    <string name="more_apps_title">Altre app dello sviluppatore</string>
+    <string name="more_apps_subtitle">App per iPhone, iPad, Apple TV e Homey</string>
+    <string name="more_apps_view">Visualizza</string>
+    <string name="offline_title">Nessuna connessione</string>
+    <string name="offline_body">Bingr Track richiede una connessione a internet per mostrare le tue liste e l’agenda.</string>
+    <string name="retry">Riprova</string>
+    <string name="no_browser">Nessun browser disponibile.</string>
+</resources>

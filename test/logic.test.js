@@ -115,7 +115,7 @@ test("mediafilter, afwisselen en ontdubbelen", () => {
 });
 
 test("voorbeeldgegevens: verder kijken, kijklijst en agenda met films", async () => {
-  const data = D.create({engine: {linked: () => false, isWatched: () => false}, clientID: () => ""});
+  const data = D.create({engine: {linked: () => false, isWatched: () => false}, clientID: () => "", demo: () => true});
   const cont = await data.continueList();
   assert.ok(cont.length >= 4 && cont.every(c => c.leftEps >= 1 && c.leftMin > 0 && c.runtime > 0));
   assert.ok(cont.some(c => c.badge === "newFinale"));
@@ -129,4 +129,26 @@ test("voorbeeldgegevens: verder kijken, kijklijst en agenda met films", async ()
   assert.ok((await data.section("trending", "all")).some(x => x.kind === "movie"));
   assert.equal((await data.smartLists()).length, 4);
   assert.ok((await data.likedLists()).length && (await data.sharedLists()).length && (await data.library()).length);
+});
+
+test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const web = f => path.join(__dirname, "../web", f);
+  const png = f => { const b = fs.readFileSync(web(f)); assert.equal(b.subarray(1, 4).toString(), "PNG", f); return {w: b.readUInt32BE(16), h: b.readUInt32BE(20), colorType: b[25]}; };
+  for (const [f, n] of [["favicon-16.png", 16], ["favicon-32.png", 32], ["apple-touch-icon.png", 180], ["icon-192.png", 192], ["icon-512.png", 512], ["icon-512-maskable.png", 512]]) {
+    const p = png(f); assert.deepEqual([p.w, p.h], [n, n], f + " heeft de juiste afmeting");
+  }
+  assert.ok([0, 2, 3].includes(png("apple-touch-icon.png").colorType), "apple-touch-icon zonder alfakanaal");
+  const ico = fs.readFileSync(web("favicon.ico"));
+  assert.equal(ico.readUInt16LE(2), 1, "ico-type"); const count = ico.readUInt16LE(4);
+  assert.deepEqual([...Array(count).keys()].map(i => ico[6 + 16 * i] || 256).sort((a, b) => a - b), [16, 32, 48], "favicon.ico bevat 16, 32 en 48");
+  const m = JSON.parse(fs.readFileSync(web("manifest.webmanifest"), "utf8"));
+  assert.equal(m.name, "Bingr Track"); assert.equal(m.short_name, "Track"); assert.equal(m.start_url, "/"); assert.equal(m.display, "standalone");
+  assert.equal(m.theme_color, "#090909"); assert.equal(m.background_color, "#090909");
+  for (const i of m.icons) assert.ok(fs.existsSync(web(i.src)), i.src + " bestaat");
+  assert.ok(m.icons.some(i => i.purpose === "maskable") && m.icons.some(i => i.sizes === "512x512" && i.purpose === "any"));
+  const html = fs.readFileSync(web("index.html"), "utf8");
+  for (const s of ['rel="icon" href="favicon.ico"', 'rel="apple-touch-icon" href="apple-touch-icon.png"', 'rel="manifest"', 'name="theme-color" content="#090909"']) assert.ok(html.includes(s), s);
+  const src = fs.readFileSync(path.join(__dirname, "../Apple/Assets.xcassets/AppIcon.appiconset/icon.png"));
+  assert.equal(src.readUInt32BE(16), 1024, "bron: het 1024px-app-icoon");
 });

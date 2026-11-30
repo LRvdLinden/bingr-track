@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tab_today">Bugün</string>
+    <string name="tab_calendar">Ajanda</string>
+    <string name="tab_discover">Keşfet</string>
+    <string name="tab_lists">Listeler</string>
+    <string name="tab_settings">Ayarlar</string>
+    <string name="profile_menu">Profil menüsü</string>
+    <string name="menu_switch_profile">Profil değiştir</string>
+    <string name="menu_manage_profiles">Profilleri yönet</string>
+    <string name="menu_settings">Ayarlar</string>
+    <string name="menu_account">Hesap</string>
+    <string name="menu_support">Destek</string>
+    <string name="menu_sign_out">Oturumu kapat</string>
+    <string name="sign_out_title">Bu cihazda Bingr oturumu kapatılsın mı?</string>
+    <string name="cancel">Vazgeç</string>
+    <string name="back">Geri</string>
+    <string name="row_account">Bingr hesabı</string>
+    <string name="row_trakt">Trakt</string>
+    <string name="row_sync">Senkronizasyon</string>
+    <string name="row_support">Destek</string>
+    <string name="row_version">Sürüm</string>
+    <string name="row_profile">Profil</string>
+    <string name="status_connected">Bağlı</string>
+    <string name="status_signed_out">Giriş yapılmadı</string>
+    <string name="trakt_checking">Kontrol ediliyor…</string>
+    <string name="trakt_link">Bağla</string>
+    <string name="trakt_unavailable">Kullanılamıyor</string>
+    <string name="trakt_linked">Bağlandı</string>
+    <string name="trakt_relink">Yeniden bağla</string>
+    <string name="trakt_via_bingr">Bingr üzerinden bağlı</string>
+    <string name="unlink_title">Trakt bağlantısı kaldırılsın mı?</string>
+    <string name="unlink">Bağlantıyı kaldır</string>
+    <string name="sync_never">Henüz değil</string>
+    <string name="sync_just_now">Az önce</string>
+    <string name="sync_pending">Bekleyen: %d</string>
+    <string name="sync_error">Hata</string>
+    <string name="account_manage">Hesabı bingr.online’da yönet</string>
+    <string name="section_discover">Keşfet</string>
+    <string name="more_apps_title">Geliştiricinin diğer uygulamaları</string>
+    <string name="more_apps_subtitle">iPhone, iPad, Apple TV ve Homey için uygulamalar</string>
+    <string name="more_apps_view">Görüntüle</string>
+    <string name="offline_title">Bağlantı yok</string>
+    <string name="offline_body">Bingr Track’in listelerini ve ajandanı göstermesi için internet bağlantısı gerekir.</string>
+    <string name="retry">Tekrar dene</string>
+    <string name="no_browser">Kullanılabilir tarayıcı yok.</string>
+</resources>

@@ -182,10 +182,17 @@ struct SettingsView: View {
             Text("Fout")
         } else if let date = state.lastSync {
             if abs(date.timeIntervalSinceNow) < 60 { Text("Zojuist") }
-            else { Text(date, style: .relative) + Text(" ") + Text("geleden") }
+            else { Text(Self.relativeText(date)) }
         } else {
             Text("Nog niet")
         }
+    }
+
+    /// "5 minuten geleden" in de taal van het toestel (RelativeDateTimeFormatter volgt de apptaal).
+    private static func relativeText(_ date: Date) -> String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .short
+        return f.localizedString(for: date, relativeTo: Date())
     }
 
     static var versionText: String {

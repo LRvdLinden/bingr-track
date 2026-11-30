@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bingr Track</string>
     <string name="tab_today">Vandaag</string>
     <string name="tab_calendar">Agenda</string>
     <string name="tab_discover">Ontdekken</string>
@@ -13,7 +12,7 @@
     <string name="menu_account">Account</string>
     <string name="menu_support">Support</string>
     <string name="menu_sign_out">Uitloggen</string>
-    <string name="sign_out_title">Uitloggen bij Bingr op dit apparaat?</string>
+    <string name="sign_out_title">Uitloggen bij Bingr op dit toestel?</string>
     <string name="cancel">Annuleren</string>
     <string name="back">Terug</string>
     <string name="row_account">Bingr-account</string>
@@ -34,7 +33,7 @@
     <string name="unlink">Ontkoppelen</string>
     <string name="sync_never">Nog niet</string>
     <string name="sync_just_now">Zojuist</string>
-    <string name="sync_pending">%d wachten</string>
+    <string name="sync_pending">Wachten: %d</string>
     <string name="sync_error">Fout</string>
     <string name="account_manage">Account beheren op bingr.online</string>
     <string name="section_discover">Ontdekken</string>
@@ -42,7 +41,7 @@
     <string name="more_apps_subtitle">Apps voor iPhone, iPad, Apple TV en Homey</string>
     <string name="more_apps_view">Bekijk</string>
     <string name="offline_title">Geen verbinding</string>
-    <string name="offline_body">Bingr Track heeft internet nodig om je lijsten en agenda te tonen.</string>
+    <string name="offline_body">Bingr Track heeft een internetverbinding nodig om je lijsten en agenda te tonen.</string>
     <string name="retry">Opnieuw proberen</string>
     <string name="no_browser">Geen browser beschikbaar.</string>
 </resources>

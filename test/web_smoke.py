@@ -25,13 +25,45 @@ def check(ok, msg):
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None, args=["--no-sandbox"])
-    def page(w, h, url="", **kw):
-        ctx = b.new_context(viewport={"width": w, "height": h}, locale="nl-NL", **kw)
+    log_hits = lambda: [u for u in log if any(x in u for x in ("trakt.tv", "tmdb.org", "title-meta"))]
+    UID = "11111111-2222-3333-4444-555555555555"
+    AUTH = {"mode": "ok"}
+    log = []   # alle verzoeken naar Supabase, Trakt, TMDB en title-meta (voor de poortcontrole)
+    SEED = "localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'a@b.c'}})); localStorage.setItem('track.bingr.profile','p1');" % UID
+    DEMO = "window.TRACK_TEST_DEMO = true;"
+    CFG2 = "window.TRACK_CONFIG={traktClientId:'',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
+    def supa(route):
+        r = route.request; h = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
+        if r.method == "OPTIONS": return route.fulfill(status=204, headers=h)
+        log.append(r.url)
+        body = json.loads(r.post_data or "{}") if r.post_data else {}
+        if AUTH["mode"] == "expired" and r.url.endswith("/functions/v1/device-auth"): return route.fulfill(status=401, headers=h, content_type="application/json", body="{}")
+        if AUTH["mode"] == "expired" and "/auth/v1/token" in r.url: return route.fulfill(status=400, headers=h, content_type="application/json", body="{}")
+        if r.url.endswith("/functions/v1/login"): out = {"access_token": "a", "refresh_token": "r", "user": {"id": "11111111-2222-3333-4444-555555555555", "email": "a@b.c"}}
+        elif r.url.endswith("/functions/v1/device-auth"):
+            act = body.get("action")
+            if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}, {"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}]}
+            elif act == "get_state": out = {"sections": {"profile.p2": {"data": {"pin": "1234"}}}}
+            else: out = {}
+        else: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")
+        route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps(out))
+    def route_all(pg, extra=None):
+        def go(r):
+            u = r.request.url
+            if u.endswith("/config.js"): return r.fulfill(status=200, content_type="application/javascript", body=CFG2)
+            if any(x in u for x in ("trakt.tv", "tmdb.org", "title-meta")): log.append(u)
+            if extra and extra(r): return None
+            if "supabase.co" in u: return supa(r)
+            return r.continue_() if u.startswith(base) else r.abort()
+        pg.route("**/*", go)
+    def page(w, h, url="", seed=True, **kw):
+        ctx = b.new_context(viewport={"width": w, "height": h}, **{"locale": "nl-NL", **kw})
         pg = ctx.new_page(); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
-        pg.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
-        pg.goto(base + url); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(700)
+        route_all(pg)
+        pg.add_init_script(DEMO + (SEED if seed else ""))
+        pg.goto(base + url); pg.wait_for_selector(".page .top" if seed else ".gate"); pg.wait_for_timeout(700)
         return pg, errs
     # --- telefoon 390
     pg, errs = page(390, 844)
@@ -49,7 +81,7 @@ with sync_playwright() as p:
     pg.click(".profile-btn"); pg.wait_for_selector(".menu")
     pg.screenshot(path=f"{out}/m-menu.png")
     labels = [x.strip() for x in pg.locator(".menu .m-item").all_inner_texts()]
-    for want in ["Instellingen", "Account", "Support", "Inloggen bij Bingr"]:
+    for want in ["Instellingen", "Account", "Support", "Uitloggen"]:
         check(want in labels, f"menu bevat {want}")
     pg.keyboard.press("Escape")
     for tab, name in [("agenda", "agenda"), ("ontdekken", "ontdekken"), ("lijsten", "lijsten"), ("instellingen", "instellingen")]:
@@ -59,7 +91,7 @@ with sync_playwright() as p:
     check("Meer apps van de ontwikkelaar" in pg.content() and pg.locator('a.moreapps').get_attribute("href") == "https://lrvdlinden.app", "Meer-apps-kaart naar lrvdlinden.app")
     check("Profiel" not in pg.locator(".tabbar").inner_text(), "geen tab Profiel")
     pg.click('.set-row:has-text("Trakt")'); pg.wait_for_selector(".sheet"); pg.screenshot(path=f"{out}/m-trakt.png")
-    check("TRACK_TRAKT_CLIENT_ID" in pg.locator(".sheet").inner_text(), "Trakt-instructie zonder client-ID")
+    check("client-ID" in pg.locator(".sheet").inner_text(), "Trakt-instructie zonder client-ID")
     pg.keyboard.press("Escape")
     # agenda: dag kiezen en afleveringen aanvinken
     pg.click('.tabbar a[data-tab="agenda"]'); pg.wait_for_timeout(500)
@@ -73,7 +105,7 @@ with sync_playwright() as p:
     check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "geen horizontale scroll op 390px")
     check(not errs, "geen scriptfouten: " + "; ".join(errs[:3]))
     # Engels
-    pg.click('.tabbar a[data-tab="instellingen"]'); pg.click('.set-row:has-text("Taal")'); pg.click('.set-row:has-text("Taal")'); pg.wait_for_timeout(300)
+    pg.click('.tabbar a[data-tab="instellingen"]'); pg.click('.set-row:has-text("Taal")'); pg.wait_for_selector(".sheet .lang-opt"); check(pg.locator(".sheet .lang-opt").count() == 12, "taalkeuze: automatisch plus 11 talen"); pg.click('.lang-opt:has-text("English")'); pg.wait_for_timeout(300)
     pg.screenshot(path=f"{out}/m-instellingen-en.png")
     check(pg.locator(".tabbar").inner_text().split()[0] == "Today", "Engels: Today")
     # --- desktop 1280
@@ -93,7 +125,7 @@ with sync_playwright() as p:
     side = pg.locator(".side").inner_text()
     for want in ["Zoeken", "Startpagina", "Verder kijken", "Kalender", "Aanbevolen", "Ontdekken", "Trending", "Uitgaven", "Verwacht", "Populair", "Lijsten", "Kijklijst", "Slimme lijsten", "Mijn lijsten", "Vind ik leuk", "Gedeeld", "Geschiedenis", "Bibliotheek", "Instellingen"]:
         check(want in side, f"zijbalk bevat {want}")
-    check(pg.locator(".side .s-search .kbd").count() == 1 and pg.locator(".side .profile-btn .avatar").count() == 1 and pg.locator(".side .pname").inner_text() == "Gast", "zijbalk: zoeken met sneltoets en profiel met avatar en naam")
+    check(pg.locator(".side .s-search .kbd").count() == 1 and pg.locator(".side .profile-btn .avatar").count() == 1 and pg.locator(".side .pname").inner_text() == "Léon", "zijbalk: zoeken met sneltoets en profiel met avatar en naam")
     check(pg.locator(".profile-btn").count() == 1 and pg.locator(".profile-btn").get_attribute("aria-label") == "Profielmenu", "desktop: één profielknop (Profielmenu)")
     check([x.strip() for x in pg.locator(".top .seg-b").all_inner_texts()] == ["Media", "Series", "Films"], "kop: Media / Series / Films")
     check(pg.locator("#sec-verder h2").inner_text() == "Verder kijken" and pg.locator("#sec-beginnen h2").inner_text() == "Beginnen met kijken" and pg.locator("#sec-kalender h2").inner_text() == "Kalender" and pg.locator("#sec-aanbevolen h2").inner_text() == "Aanbevolen", "vier secties met kop")
@@ -197,33 +229,46 @@ with sync_playwright() as p:
     check(not errs, "telefoon: geen scriptfouten")
     # --- schil-modus (met nagebootste brug van de iOS- of Android-schil)
     STUB = """
-      window.__msgs = [];
+      window.__msgs = []; window.__reqs = [];
       const post = m => window.__msgs.push(typeof m === 'string' ? JSON.parse(m) : m);
       const answer = q => { let v = null;
         if (q.action === 'config') v = {url:'https://x.supabase.co', key:'sb_publishable_x', trakt:'', faceID:false, faceIDEnabled:false};
-        else if (q.action === 'request') v = {status:200, data:{}};
+        else if (q.action === 'request') { window.__reqs.push(q.url); const act = q.body && q.body.action;
+          v = act === 'get_profiles' ? {status:200, data:{profiles:[{id:'p1', name:'L\u00e9on', isMain:true}, {id:'p2', name:'Emma', kids:true}]}} : act === 'get_state' ? {status:200, data:{sections:{}}} : {status:200, data:{}}; }
         else if (q.action === 'readTraktSession') v = null; else v = true;
         setTimeout(() => window.reply(q.id, {value:v}), 0); };
       if (%s === 'ios') window.webkit = {messageHandlers:{bingr:{postMessage:post}, track:{postMessage:answer}}};
       else { window.BingrAndroid = {postMessage:post}; window.TrackNative = {send:m => answer(JSON.parse(m))}; }
     """
-    for sh in ["ios", "android"]:
+    def shell_page(sh, seed, url):
         ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL")
         pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
-        pg.add_init_script(STUB % json.dumps(sh))
-        pg.goto(base + f"?shell={sh}#agenda"); pg.wait_for_selector(".picker"); pg.wait_for_timeout(500)
-        msgs = pg.evaluate("window.__msgs"); states = [m for m in msgs if m.get("type") == "state"]
-        check(states and states[-1]["profile"] is None and states[-1]["signedIn"] is False, f"shell={sh}: zonder sessie meldt de web geen profiel (login-scherm)")
-        pg.screenshot(path=f"{out}/s-{sh}-login.png")
-        pg.click(".picker .chip"); pg.wait_for_timeout(800)
+        def hit(r):
+            log.append(r.request.url); return r.continue_() if r.request.url.startswith(base) else r.abort()
+        pg.route("**/*", hit)
+        pg.add_init_script(STUB % json.dumps(sh)); pg.add_init_script(DEMO + (SEED if seed else ""))
+        pg.goto(base + url)
+        return pg, errs
+    log.clear()
+    for sh in ["ios", "android"]:
+        # zonder sessie: alleen het inlogscherm, de schil verbergt zijn tabbalk (profile = null)
+        pg, errs = shell_page(sh, False, f"?shell={sh}#agenda"); pg.wait_for_selector(".gate"); pg.wait_for_timeout(500)
         states = [m for m in pg.evaluate("window.__msgs") if m.get("type") == "state"]
-        check(states[-1]["profile"] and states[-1]["profile"]["name"] == "Gast", f"shell={sh}: na 'Doorgaan zonder account' meldt de web het profiel")
+        check(states and states[-1]["profile"] is None and states[-1]["signedIn"] is False, f"shell={sh}: zonder sessie meldt de web geen profiel (alleen inlogscherm)")
+        check(pg.locator(".page, .top, .card, .row, .profile-btn, #tabbar:not(:empty), #side:not(:empty), .tabfade:visible, nav:visible").count() == 0 and pg.locator(".gate form").count() == 1, f"shell={sh}: zonder sessie alleen het inlogscherm in de DOM")
+        check("Doorgaan zonder" not in pg.content() and pg.locator(".gate button[type=submit]").count() == 1, f"shell={sh}: geen 'Doorgaan zonder account'")
+        check(pg.evaluate("window.__reqs.length") == 0 and not log_hits(), f"shell={sh}: zonder sessie geen verzoeken (Bingr, Trakt, TMDB)")
+        pg.screenshot(path=f"{out}/s-{sh}-login.png")
+        # met sessie: de volledige app
+        pg, errs = shell_page(sh, True, f"?shell={sh}#agenda"); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(700)
+        states = [m for m in pg.evaluate("window.__msgs") if m.get("type") == "state"]
+        check(states[-1]["profile"] and states[-1]["profile"]["name"] == "Léon" and states[-1]["signedIn"] is True, f"shell={sh}: met sessie meldt de web het profiel")
         check(states[-1]["trakt"]["status"] in ("unavailable", "unlinked") and "sync" in states[-1], f"shell={sh}: state bevat trakt en sync")
         check(pg.locator("#tabbar, #side, .tabfade, .tabbar, .side").count() == 0, f"shell={sh}: geen eigen onderbalk of zijbalk in de pagina")
         check(pg.locator("nav:visible").count() == 0, f"shell={sh}: nergens een zichtbare web-navigatie")
         check(pg.locator(".top").is_visible() and pg.locator(".top .seg").is_visible(), f"shell={sh}: wel de bovenbalk Media/Series/Films")
         check(pg.locator(".profile-btn").evaluate("e=>getComputedStyle(e).visibility") == "hidden", f"shell={sh}: web-profielknop verborgen (schil tekent hem)")
+        check(pg.locator(".set-row:has-text('Taal')").count() == 0, f"shell={sh}: geen taalrij (taal van het toestel)")
         pad = pg.locator(".page").evaluate("e=>parseFloat(getComputedStyle(e).paddingBottom)")
         check(pad >= (110 if sh == "ios" else 96), f"shell={sh}: onderpadding {pad}")
         pg.evaluate("location.hash='#lijsten'"); pg.wait_for_timeout(600)
@@ -236,30 +281,25 @@ with sync_playwright() as p:
             check(pg.locator("#tabbar, #side, .tabbar, .side, nav:visible, .profile-btn:visible").count() == 0, f"shell={sh}: {hsh} zonder eigen balk, zijbalk of profielknop")
         pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(400)
         check(pg.locator("#tabbar, #side, .side").count() == 0 and pg.evaluate("document.documentElement.dataset.layout") == "stack", f"shell={sh}: ook op iPad-breedte geen zijbalk")
+        # uitloggen via de schil: alles lokaal weg, weer het inlogscherm, profile = null
+        pg.set_viewport_size({"width": 390, "height": 844})
+        pg.evaluate("window.shellCommand({cmd:'logout'})"); pg.wait_for_selector(".gate"); pg.wait_for_timeout(400)
+        states = [m for m in pg.evaluate("window.__msgs") if m.get("type") == "state"]
+        check(states[-1]["profile"] is None and states[-1]["signedIn"] is False and pg.locator(".page, .top").count() == 0, f"shell={sh}: uitloggen via de schil toont weer alleen het inlogscherm")
+        check(pg.evaluate("Object.keys(localStorage).filter(k => /^track\\.(bingr|v2)/.test(k)).length") == 0, f"shell={sh}: uitloggen wist de lokale gegevens")
         check(not errs, f"shell={sh}: geen scriptfouten: " + "; ".join(errs[:3]))
-    # --- Bingr-account: inloggen, profielkeuze, profielmenu en pincode (nagebootste Supabase)
-    CFG2 = "window.TRACK_CONFIG={traktClientId:'',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
-    def supa(route):
-        r = route.request; h = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
-        if r.method == "OPTIONS": return route.fulfill(status=204, headers=h)
-        body = json.loads(r.post_data or "{}") if r.post_data else {}
-        if r.url.endswith("/functions/v1/login"): out = {"access_token": "a", "refresh_token": "r", "user": {"id": "11111111-2222-3333-4444-555555555555", "email": "a@b.c"}}
-        elif r.url.endswith("/functions/v1/device-auth"):
-            act = body.get("action")
-            if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}, {"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}]}
-            elif act == "get_state": out = {"sections": {"profile.p2": {"data": {"pin": "1234"}}}}
-            else: out = {}
-        else: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")
-        route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps(out))
-    ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); pg = ctx.new_page(); errs = []
-    pg.on("pageerror", lambda e: errs.append(str(e)))
-    pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG2) if r.request.url.endswith("/config.js") else supa(r) if "supabase.co" in r.request.url else r.continue_() if r.request.url.startswith(base) else r.abort())
-    pg.goto(base); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(400)
-    pg.click(".profile-btn"); pg.click(".menu .m-item:has-text('Inloggen bij Bingr')"); pg.wait_for_selector(".sheet form")
-    pg.fill("input[type=email]", "a@b.c"); pg.fill("input[type=password]", "geheim"); pg.click(".sheet button[type=submit]")
+    # --- Bingr-account: inlogpoort, inloggen, profielkeuze, profielmenu en pincode (nagebootste Supabase)
+    pg, errs = page(390, 844, seed=False)
+    check(pg.locator(".gate").is_visible() and pg.locator(".page, .top, .card, .row, .profile-btn, #tabbar:not(:empty), #side:not(:empty), .tabfade:visible, nav:visible").count() == 0, "poort: zonder sessie alleen het inlogscherm (geen app-DOM, ook niet met voorbeeldgegevens in de code)")
+    check("Doorgaan zonder" not in pg.content() and "Gast" not in pg.locator("body").inner_text(), "poort: geen 'Doorgaan zonder account', geen gast")
+    check(not log_hits(), "poort: geen verzoeken naar Trakt, TMDB of title-meta vóór het inloggen")
+    check(not any("device-auth" in u for u in log), "poort: geen profielen geladen vóór het inloggen")
+    pg.screenshot(path=f"{out}/m-poort.png")
+    pg.fill("input[type=email]", "a@b.c"); pg.fill("input[type=password]", "geheim"); pg.click(".gate button[type=submit]")
     pg.wait_for_selector(".picker .pcell"); pg.screenshot(path=f"{out}/m-profielkeuze.png")
     check(pg.locator(".picker .pcell").count() == 2 and "Wie kijkt er?" in pg.locator(".picker").inner_text(), "Bingr: profielkeuze 'Wie kijkt er?' met 2 profielen")
-    pg.click(".picker .pcell:has-text('Léon')"); pg.wait_for_timeout(600)
+    check(pg.locator(".picker .chip, .picker .m-item").filter(has_text="Uitloggen").count() >= 1 and pg.locator(".page, .top").count() == 0, "Bingr: profielkeuze is niet te omzeilen (alleen uitloggen), nog geen app")
+    pg.click(".picker .pcell:has-text('Léon')"); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(600)
     check(pg.locator(".profile-btn .avatar").inner_text() == "L", "Bingr: gekozen profiel Léon (initiaal L)")
     pg.click(".profile-btn"); pg.wait_for_selector(".menu")
     labels = [x.strip() for x in pg.locator(".menu .m-item").all_inner_texts()]
@@ -273,9 +313,46 @@ with sync_playwright() as p:
     pg.wait_for_timeout(800); check(pg.locator(".profile-btn .avatar").inner_text() == "E", "Bingr: pincode 1234 geeft toegang tot Emma")
     pg.reload(); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(600)
     check(pg.locator(".profile-btn .avatar").inner_text() == "E", "Bingr: sessie en profiel blijven na herladen")
-    pg.click(".profile-btn"); pg.click(".menu .m-item:has-text('Uitloggen')"); pg.wait_for_timeout(600)
-    check(pg.locator(".profile-btn .avatar").inner_text() == "G", "Bingr: uitloggen geeft weer Gast")
+    pg.evaluate("localStorage.setItem('track.v2.x.cache', '1'); localStorage.setItem('track.pin.x', '1')")
+    pg.click(".profile-btn"); pg.click(".menu .m-item:has-text('Uitloggen')"); pg.wait_for_selector(".gate"); pg.wait_for_timeout(400)
+    check(pg.locator(".page, .top, .card, .profile-btn, #tabbar:not(:empty), #side:not(:empty), .tabfade:visible").count() == 0, "Bingr: uitloggen toont weer alleen het inlogscherm")
+    check(pg.evaluate("Object.keys(localStorage).filter(k => /^track\\.(bingr|v2|oauth|pin)/.test(k)).length") == 0, "Bingr: uitloggen wist sessie, caches en pincodes lokaal")
+    pg.reload(); pg.wait_for_selector(".gate"); check(pg.locator(".page, .top").count() == 0, "Bingr: na herladen zonder sessie nog steeds alleen het inlogscherm")
     check(not errs, "Bingr: geen scriptfouten: " + "; ".join(errs[:3]))
+    # verlopen of ongeldige sessie: terug naar de poort (verversen mislukt)
+    AUTH["mode"] = "expired"
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); pg = ctx.new_page(); errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e))); route_all(pg); pg.add_init_script(DEMO + SEED)
+    log.clear(); pg.goto(base); pg.wait_for_selector(".gate"); pg.wait_for_timeout(500)
+    check(pg.locator(".page, .top, .card").count() == 0 and "verlopen" in pg.locator(".gate").inner_text(), "poort: verlopen sessie (ververs mislukt) toont het inlogscherm met melding")
+    check(pg.evaluate("localStorage.getItem('track.bingr.session')") is None and not log_hits(), "poort: verlopen sessie wordt gewist, geen Trakt- of TMDB-verkeer")
+    AUTH["mode"] = "ok"
+    check(not errs, "poort: geen scriptfouten: " + "; ".join(errs[:3]))
+    # --- talen: browsertaal, keuze in Instellingen, Arabisch (rechts-naar-links), schil volgt het toestel
+    pg, errs = page(1440, 900, locale="de-DE")
+    check(pg.evaluate("document.documentElement.lang") == "de" and pg.evaluate("document.documentElement.dir") == "ltr" and "Start" in pg.locator(".side").inner_text(), "taal: browsertaal de-DE geeft Duits")
+    pg, errs = page(1440, 900, locale="zh-CN")
+    check(pg.evaluate("document.documentElement.lang") == "zh-Hans" and "首页" in pg.locator(".side").inner_text(), "taal: zh-CN geeft Vereenvoudigd Chinees")
+    pg, errs = page(1440, 900, locale="ja-JP")
+    check(pg.evaluate("document.documentElement.lang") == "en" and "Home" in pg.locator(".side").inner_text(), "taal: onbekende taal valt terug op Engels")
+    pg, errs = page(1440, 900, locale="ar-EG")
+    check(pg.evaluate("document.documentElement.dir") == "rtl" and pg.evaluate("document.documentElement.lang") == "ar", "Arabisch: dir=rtl en lang=ar")
+    sb = pg.locator(".side").bounding_box()
+    check(sb["x"] > 1440 / 2 and abs(sb["x"] + sb["width"] - 1440) < 2, "Arabisch: zijbalk staat rechts (gespiegeld)")
+    check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "Arabisch: geen horizontale scroll (1440)")
+    pg.screenshot(path=f"{out}/d-arabisch.png")
+    for hsh in ["agenda", "lijsten", "instellingen"]:
+        pg.goto(base + "#" + hsh); pg.wait_for_timeout(600); pg.screenshot(path=f"{out}/d-arabisch-{hsh}.png")
+    check(not errs, "Arabisch: geen scriptfouten: " + "; ".join(errs[:3]))
+    pg, errs = page(390, 844, locale="ar-SA")
+    pg.screenshot(path=f"{out}/m-arabisch.png")
+    check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth") and pg.locator(".tabbar").is_visible(), "Arabisch: telefoon zonder horizontale scroll")
+    pg.goto(base + "#instellingen"); pg.wait_for_timeout(500); pg.click(".set-row:has-text('اللغة')"); pg.wait_for_selector(".lang-opt"); pg.click(".lang-opt:has-text('Français')"); pg.wait_for_timeout(300)
+    check(pg.evaluate("document.documentElement.dir") == "ltr" and pg.evaluate("document.documentElement.lang") == "fr" and "Aujourd" in pg.locator(".tabbar").inner_text(), "taalkeuze: Français zet ltr terug en vertaalt de tabbalk")
+    pg.reload(); pg.wait_for_selector(".page .top"); check(pg.evaluate("document.documentElement.lang") == "fr", "taalkeuze blijft na herladen")
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); pg = ctx.new_page()
+    route_all(pg); pg.add_init_script(DEMO + SEED); pg.goto(base + "?shell=ios&lang=es#vandaag"); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(500)
+    check(pg.evaluate("document.documentElement.lang") == "es" and "Inicio" in pg.title(), "schil: ?lang=es (taal van het toestel) geeft Spaans")
     # --- live-modus met nagebootste Trakt-API (geen netwerk nodig)
     CFG = "window.TRACK_CONFIG={traktClientId:'testclient',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
     iso = lambda d: __import__("datetime").datetime.utcnow().replace(microsecond=0) - __import__("datetime").timedelta(minutes=30) + __import__("datetime").timedelta(days=d)
@@ -312,10 +389,12 @@ with sync_playwright() as p:
                 hd = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
                 if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=hd)
                 return r.fulfill(status=200, headers=hd, content_type="application/json", body=json.dumps({"poster": "/p1.jpg", "backdrop": "/b1.jpg", "overview": {"nl": "Omschrijving."}}))
+            if "supabase.co" in u: return supa(r)
             return r.continue_() if u.startswith(base) else r.abort()
         pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else trakt(r) if "api.trakt.tv" in r.request.url else other(r))
+        pg.add_init_script(SEED)
         if seed:
-            pg.add_init_script("localStorage.setItem('track.v2.local.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")
+            pg.add_init_script("localStorage.setItem('track.v2." + UID + ".p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")
         pg.goto(base + url); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(1100)
         return pg, errs
     pg, errs = live_page(390, 844)
@@ -346,10 +425,10 @@ with sync_playwright() as p:
     # OAuth-terugkeer in de schil
     pg, errs = live_page(390, 844, "?shell=ios#instellingen", seed=False)
     check("Niet gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "oauth: begint niet gekoppeld")
-    pg.evaluate("localStorage.setItem('track.oauth', JSON.stringify({verifier:'V'.repeat(50),state:'S1',scope:'local',redirect:'bingrtrack://oauth/trakt',ts:Date.now()}))")
+    pg.evaluate("localStorage.setItem('track.oauth', JSON.stringify({verifier:'V'.repeat(50),state:'S1',scope:'11111111-2222-3333-4444-555555555555.p1',redirect:'bingrtrack://oauth/trakt',ts:Date.now()}))")
     pg.evaluate("window.bingrTrackOAuth('bingrtrack://oauth/trakt?code=CODE1&state=WRONG')"); pg.wait_for_timeout(300)
     check(not any(p.startswith("/oauth/token") for p, d in posted), "oauth: verkeerde state wordt geweigerd")
-    pg.evaluate("localStorage.setItem('track.oauth', JSON.stringify({verifier:'V'.repeat(50),state:'S1',scope:'local',redirect:'bingrtrack://oauth/trakt',ts:Date.now()}))")
+    pg.evaluate("localStorage.setItem('track.oauth', JSON.stringify({verifier:'V'.repeat(50),state:'S1',scope:'11111111-2222-3333-4444-555555555555.p1',redirect:'bingrtrack://oauth/trakt',ts:Date.now()}))")
     pg.evaluate("window.bingrTrackOAuth('bingrtrack://oauth/trakt?code=CODE1&state=S1')"); pg.wait_for_timeout(1200)
     tok = [d for p, d in posted if p.startswith("/oauth/token")]
     check(tok and "CODE1" in tok[0] and "code_verifier" in tok[0] and "bingrtrack://oauth/trakt" in tok[0], "oauth: code met PKCE-verifier uitgewisseld")
