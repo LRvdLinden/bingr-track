@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const D = require("../web/data.js");
+const L = require("../web/logic.js");
 
 function make(handler) {
   const calls = [];
@@ -73,4 +74,33 @@ test("Beoordelingen: juiste routes, 12 uur cache, oude cache bij een fout (429),
   const m = await data.ratingsFor({kind: "movie", ids: {trakt: 9}});
   assert.equal(m.score, 8);
   assert.ok([...kv.keys()].includes("r:/movies/9/ratings?extended=all"));
+});
+
+test("Bingr-gezien telt mee (alleen lezen): markering, bron en Verder kijken schuift op", async () => {
+  const idx = L.bingrIndex({watched: [{id: "w:e:tmdb:101|1-5", at: "2026-11-02T10:00:00Z"}, {id: "w:m:tmdb:603", at: "2026-11-02T10:00:00Z"}]}, null);
+  const seenTrakt = new Set(["1x4"]);
+  const engine = {linked: () => true, isWatched: () => false, isEpisodeWatched: (ids, s, e) => seenTrakt.has(s + "x" + e),
+    api: async path => {
+      if (path.startsWith("/users/hidden")) return {status: 200, data: [], headers: {}};
+      if (path.startsWith("/sync/watched/shows")) return {status: 200, data: [{last_watched_at: "2026-11-01T10:00:00Z", show: {title: "Live", year: 2024, ids: {trakt: 1, tmdb: 101}}}], headers: {}};
+      if (path.startsWith("/sync/playback")) return {status: 200, data: [], headers: {}};
+      if (path.startsWith("/shows/1/progress/watched")) return {status: 200, data: {aired: 10, completed: 4, next_episode: {season: 1, number: 5, title: "Vijf", ids: {}}}, headers: {}};
+      if (path.startsWith("/shows/1/seasons/1")) return {status: 200, data: [5, 6, 7].map(n => ({season: 1, number: n, title: "A" + n, first_aired: "2026-01-0" + n + "T00:00:00Z"})), headers: {}};
+      if (path.startsWith("/shows/1/seasons")) return {status: 200, data: [{number: 1}], headers: {}};
+      return {status: 404, data: null, headers: {}};
+    }};
+  const withBingr = D.create({engine, clientID: () => "cid", bingr: () => idx});
+  const show = {kind: "show", title: "Live", year: 2024, ids: {trakt: 1, tmdb: 101}};
+  const ep = n => ({show, season: 1, number: n});
+  assert.equal(withBingr.isSeen(ep(5)), true);
+  assert.equal(withBingr.seenSource(ep(5)), "bingr");
+  assert.equal(withBingr.seenSource(ep(4)), "trakt");
+  assert.equal(withBingr.seenSource(ep(6)), null);
+  assert.equal(withBingr.movieSeen({kind: "movie", title: "M", ids: {tmdb: 603}}), true);
+  const list = await withBingr.continueList();
+  assert.equal(list[0].number, 6);        // 5 is in Bingr gezien: verder met 6
+  assert.equal(list[0].completed, 5);
+  const without = D.create({engine, clientID: () => "cid"});
+  assert.equal(without.isSeen(ep(5)), false);
+  assert.equal((await without.continueList())[0].number, 5);   // zonder Bingr gewoon Trakt
 });

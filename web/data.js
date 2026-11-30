@@ -77,6 +77,7 @@
 
   function create(deps) {
     const engine = deps.engine;
+    const bingr = () => deps.bingr?.() || null;   // Bingr-index (alleen lezen) of null
     const clientID = () => deps.clientID();
     /** "live" = Trakt gekoppeld, "public" = alleen client-ID (openbare lijsten), "demo" = voorbeeldgegevens (alleen in tests), "none" = niets gekoppeld. */
     const mode = () => engine.linked() ? "live" : clientID() ? "public" : deps.demo?.() ? "demo" : "none";
@@ -92,8 +93,16 @@
     function isSeen(en) {
       if (en.movie) return movieSeen(en.show);
       if (en.show.demo) return demoState.seen.has(seenKey(en));
-      return engine.isEpisodeWatched(en.show.ids, en.season, en.number);
+      return engine.isEpisodeWatched(en.show.ids, en.season, en.number) || Boolean(bingr()?.episodeWatched(en.show, en.season, en.number));
     }
+    /** Waar een gezien-markering vandaan komt: "trakt", "bingr", "both" of null. */
+    function seenSource(en) {
+      if (en.show?.demo || mode() === "demo") return isSeen(en) ? "trakt" : null;
+      const x = en.movie ? engine.isWatched("movies", en.show.ids) : engine.isEpisodeWatched(en.show.ids, en.season, en.number);
+      const b = en.movie ? bingr()?.movieWatched(en.show) : bingr()?.episodeWatched(en.show, en.season, en.number);
+      return x && b ? "both" : x ? "trakt" : b ? "bingr" : null;
+    }
+    const inBingr = item => !item.demo && Boolean(bingr()?.inLibrary(item));
     function toggleSeen(en, on = !isSeen(en)) {
       if (en.movie) return toggleMovieSeen(en.show, on);
       if (en.show.demo || mode() === "demo") { on ? demoState.seen.add(seenKey(en)) : demoState.seen.delete(seenKey(en)); return on; }
@@ -111,7 +120,8 @@
       if (item.demo) { value ? demoState.ratings.set(item.title, value) : demoState.ratings.delete(item.title); return; }
       engine.setRating(mtype(item), item.ids, value);
     }
-    function movieSeen(item) { return item.demo ? demoState.seen.has(item.title) : engine.isWatched("movies", item.ids); }
+    function movieSeen(item) { return item.demo ? demoState.seen.has(item.title) : engine.isWatched("movies", item.ids) || Boolean(bingr()?.movieWatched(item)); }
+    const movieSeenSource = item => seenSource({movie: true, show: item});
     function toggleMovieSeen(item, on = !movieSeen(item)) {
       if (item.demo) { on ? demoState.seen.add(item.title) : demoState.seen.delete(item.title); return on; }
       engine.markWatched("movies", item.ids, on); return on;
@@ -142,6 +152,26 @@
       const p = await api("/shows/" + show.ids.trakt + "/progress/watched?hidden=false&specials=false");
       return p;
     }
+    /** Is de volgende aflevering volgens Trakt alleen in Bingr gezien, dan schuift hij op naar de eerste die nergens gezien is.
+     *  Null als er niets (uitgezonden) meer te kijken is. Zonder Bingr-gegevens of bij een fout blijft de aflevering van Trakt. */
+    async function advanceNext(show, next) {
+      const b = bingr();
+      if (!b || !b.episodeWatched(show, next.season, next.number)) return {n: next, skipped: 0};
+      const seen = e => engine.isEpisodeWatched(show.ids, e.season, e.number);
+      try {
+        const seasons = (await seasonsOf(show)).map(x => x.number);
+        let season = next.season, from = next.number, skipped = 0;
+        for (let guard = 0; guard < 4 && seasons.includes(season); guard++, season++, from = 1) {
+          const eps = (await episodesOf(show, season)).filter(e => e.number >= from).sort((a, c) => a.number - c.number);
+          for (const e of eps) {
+            if (b.episodeWatched(show, season, e.number) || seen({season, number: e.number})) { if (!seen({season, number: e.number})) skipped++; continue; }
+            if (e.firstAired && Date.parse(e.firstAired) > Date.now()) return null;   // alles bijgewerkt; de rest is nog niet uit
+            return {n: {season, number: e.number, title: e.title, runtime: e.runtime, first_aired: e.firstAired, ids: {}}, skipped};
+          }
+        }
+        return null;
+      } catch { return {n: next, skipped: 0}; }
+    }
     /** Series die je aan het kijken bent, met de volgende aflevering, resterende afleveringen/tijd en een badge. */
     async function continueList() {
       if (mode() !== "live") return mode() === "demo" ? demoContinue() : [];
@@ -150,10 +180,12 @@
       const rows = (watched || []).filter(r => r.show?.ids?.trakt && !hidden.has(r.show.ids.trakt)).sort((a, b) => Date.parse(b.last_watched_at) - Date.parse(a.last_watched_at)).slice(0, 12);
       const out = await Promise.all(rows.map(async row => {
         try {
-          const p = await progressOf(row.show);
+          let p = await progressOf(row.show);
           if (!p?.next_episode) return null;
           const show = L.media(row.show, "show");
-          const n = p.next_episode;
+          const adv = await advanceNext(show, p.next_episode);   // Bingr-gezien telt mee: sla afleveringen over die alleen in Bingr gezien zijn
+          if (!adv) return null;
+          const n = adv.n; p = {...p, completed: (p.completed || 0) + adv.skipped};
           const pb = (playback || []).find(x => x.show?.ids?.trakt === row.show.ids.trakt && x.episode?.season === n.season && x.episode?.number === n.number);
           const runtime = pb?.episode?.runtime || n.runtime || show.runtime || 0;
           const leftEps = Math.max(1, (p.aired || 0) - (p.completed || 0));
@@ -413,7 +445,7 @@
       return out;
     }
 
-    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, calendar, discover,
+    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, seenSource, movieSeenSource, inBingr, calendar, discover,
       continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
       watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, ratingsFor, seasonsOf, episodesOf, clearProgress: () => progressCache.clear()};
   }

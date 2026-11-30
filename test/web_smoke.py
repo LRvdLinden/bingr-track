@@ -43,6 +43,9 @@ with sync_playwright() as p:
         elif r.url.endswith("/functions/v1/device-auth"):
             act = body.get("action")
             if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}, {"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}]}
+            elif act == "get_state" and "profile.p1" in (body.get("sections") or []): out = {"sections": {
+                "profile.p1": {"data": {"myList": [{"id": "srv|s9", "at": "2026-11-01T10:00:00Z"}], "watched": [{"id": "w:e:tmdb:101|1-3", "at": "2026-11-02T10:00:00Z"}]}},
+                "catalogmeta": {"data": {"items": {"srv|s9": {"t": "Trendserie", "y": 2024, "k": "series", "tmdb": 105}}}}}}
             elif act == "get_state": out = {"sections": {"profile.p2": {"data": {"pin": "1234"}}}}
             else: out = {}
         else: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")
@@ -362,7 +365,7 @@ with sync_playwright() as p:
         "/sync/watched/shows": [{"last_watched_at": "2026-11-29T10:00:00Z", "show": show("Livestream", 1)}],
         "/sync/playback/episodes": [{"progress": 40, "episode": {"season": 1, "number": 5, "runtime": 50}, "show": show("Livestream", 1)}],
         "/shows/1/progress/watched": {"aired": 10, "completed": 4, "next_episode": {"season": 1, "number": 5, "title": "Vijf", "ids": {}}},
-        "/shows/5/ratings": {"rating": 8.4, "votes": 12345, "distribution": {str(i): i * 100 for i in range(1, 11)}, "ratings": {"tmdb": {"rating": 7.9}, "imdb": {"rating": 8.1}, "metascore": {"rating": 74}, "rotten_tomatoes": {"rating": 91}, "myanimelist": None}},
+        "/shows/5/ratings": json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ratings_nocturne.json"))),
         "/shows/5/seasons": [{"number": 0, "rating": 5}, {"number": 1, "rating": 8.2, "votes": 100, "episode_count": 2}],
         "/shows/5/seasons/1": [{"season": 1, "number": 1, "title": "Eerste", "rating": 8.0, "votes": 10}, {"season": 1, "number": 2, "title": "Tweede", "rating": 8.9, "votes": 12}],
         "/shows/5/seasons/1/ratings": {"rating": 8.2, "votes": 500, "distribution": {"10": 5, "9": 3}},
@@ -422,11 +425,12 @@ with sync_playwright() as p:
     pg.click('.tabbar a[data-tab="ontdekken"]'); pg.wait_for_timeout(600)
     check("Trendserie" in pg.locator("#sec-trending").inner_text(), "live: Ontdekken toont trending")
     pg.locator("#sec-trending .card-art").first.click(); pg.wait_for_selector(".sheet .rt"); pg.wait_for_timeout(700)
+    check(pg.locator(".sheet .bingr-tag").count() == 1, "bingr: label In Bingr bij titel uit de Bingr-bibliotheek")
     rt = pg.locator(".sheet .rt")
-    check("8.4" in rt.inner_text() and "12" in rt.inner_text(), "ratings: Trakt-score en stemmen")
+    check("8.5" in rt.inner_text() and "751" in rt.inner_text(), "ratings: Trakt-score en stemmen")
     check(rt.locator(".rt-row").count() == 10, "ratings: verdeling met 10 balken")
     txt = rt.inner_text()
-    check("TMDB" in txt and "IMDb" in txt and "Metascore" in txt and "91%" in txt and "MyAnimeList" not in txt, "ratings: externe bronnen, lege (null) verborgen")
+    check("TMDB" in txt and "7.6" in txt and "IMDb" in txt and "Metascore" in txt and "70" in txt and "84%" in txt and "60%" in txt and "MyAnimeList" not in txt, "ratings: externe bronnen, lege (null) verborgen")
     check(rt.locator(".rt-chip").count() == 2, "ratings: serie plus seizoen 1 (specials weg)")
     rt.locator(".rt-chip").nth(1).click(); pg.wait_for_selector(".sheet .rt-ep"); pg.wait_for_timeout(400)
     check("8.2" in pg.locator(".sheet .rt").inner_text() and pg.locator(".sheet .rt-ep").count() == 2, "ratings: seizoen met afleveringen")

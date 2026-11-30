@@ -1,0 +1,44 @@
+{
+ "trakt": {
+  "rating": 8.48202,
+  "votes": 751,
+  "distribution": {
+   "1": 1,
+   "2": 0,
+   "3": 2,
+   "4": 3,
+   "5": 10,
+   "6": 30,
+   "7": 80,
+   "8": 150,
+   "9": 173,
+   "10": 302
+  }
+ },
+ "tmdb": {
+  "rating": 7.644,
+  "votes": 73,
+  "link": "https://www.themoviedb.org/tv/292741"
+ },
+ "imdb": {
+  "rating": 7.4,
+  "votes": 5958,
+  "link": "https://www.imdb.com/title/tt0000000/"
+ },
+ "metascore": {
+  "link": "https://www.metacritic.com/tv/x",
+  "rating": 70
+ },
+ "rotten_tomatoes": {
+  "link": "https://www.rottentomatoes.com/tv/x",
+  "rating": 84,
+  "state": "fresh",
+  "user_rating": 60,
+  "user_state": "upright"
+ },
+ "mal": {
+  "rating": null,
+  "votes": 0,
+  "link": null
+ }
+}

@@ -36,36 +36,83 @@
   const epLabel = (s, n, letter = "A") => "S" + s + " · " + letter + n;
 
   // ---- beoordelingen (GET /shows|movies/{id}[/seasons/{n}[/episodes/{e}]]/ratings?extended=all) ----
-  const EXTERNAL = [["tmdb", ["tmdb"], 10], ["imdb", ["imdb"], 10], ["metascore", ["metascore", "metacritic"], 100],
-    ["rottentomatoes", ["rotten_tomatoes", "rottentomatoes", "rt"], 100], ["mal", ["myanimelist", "mal"], 10]];
+  // Antwoord van Trakt: {trakt:{rating,votes,distribution}, tmdb:{rating,votes,link}, imdb:{rating,votes,link}, metascore:{rating,link},
+  //   rotten_tomatoes:{rating (critici %), state, user_rating (publiek %), user_state, link}, mal:{rating,votes,link}}.
+  // Zonder extended=all of bij een seizoen/aflevering kan alleen {rating, votes, distribution} bovenaan staan; dat lezen we ook.
   const num = v => (v === null || v === undefined || v === "" || typeof v === "boolean") ? null : (Number.isFinite(Number(v)) ? Number(v) : null);
-  /** Leest een beoordelingsantwoord van Trakt tot {score, votes, distribution[10], external[{id, value, scale, votes}]}.
-   *  Waarden die null zijn of ontbreken verdwijnen; zonder bruikbare gegevens komt er null uit. */
+  const pos = v => { const n = num(v); return n !== null && n > 0 ? n : null; };
+  /** Leest een beoordelingsantwoord tot {score, votes, distribution[10], external[{id, value, scale, votes, state?}]}.
+   *  Waarden die null of 0 zijn verdwijnen; zonder bruikbare gegevens komt er null uit. Links worden bewust niet overgenomen. */
   function parseRatings(raw) {
     if (!raw || typeof raw !== "object") return null;
-    const votes = num(raw.votes) || 0;
-    const score = num(raw.rating) > 0 ? Math.round(num(raw.rating) * 10) / 10 : null;
+    const base = raw.trakt && typeof raw.trakt === "object" ? raw.trakt : raw;
+    const votes = num(base.votes) || 0;
+    const score = pos(base.rating) ? Math.round(pos(base.rating) * 10) / 10 : null;
     let distribution = null;
-    if (raw.distribution && typeof raw.distribution === "object") {
-      const d = Array.from({length: 10}, (_, i) => Math.max(0, num(raw.distribution[String(i + 1)]) || 0));
+    if (base.distribution && typeof base.distribution === "object") {
+      const d = Array.from({length: 10}, (_, i) => Math.max(0, num(base.distribution[String(i + 1)]) || 0));
       if (d.some(x => x > 0)) distribution = d;
     }
-    const pool = [raw.ratings, raw.external_ratings, raw.external, raw].find(x => x && typeof x === "object" && !Array.isArray(x)) || {};
-    const containers = [raw.ratings, raw.external_ratings, raw.external].filter(x => x && typeof x === "object" && !Array.isArray(x));
+    const src = id => { const v = raw[id]; return v && typeof v === "object" ? v : (num(v) !== null ? {rating: v} : null); };
     const external = [];
-    for (const [id, names, scale] of EXTERNAL) {
-      let hit;
-      for (const c of containers.length ? containers : [pool]) { const k = names.find(n => c[n] !== undefined && c[n] !== null); if (k) { hit = c[k]; break; } }
-      if (hit === undefined) { const k = names.find(n => raw[n] !== undefined && raw[n] !== null); if (k) hit = raw[k]; }
-      let value, v;
-      if (hit && typeof hit === "object") {
-        const key = ["rating", "score", "value", "critics", "tomatometer"].find(k2 => num(hit[k2]) !== null);
-        value = key ? num(hit[key]) : null; v = num(hit.votes);
-      } else value = num(hit);
-      if (value !== null && value > 0) external.push({id, value, scale, votes: v && v > 0 ? v : 0});
-    }
+    const add = (id, value, scale, extra = {}) => { if (pos(value)) external.push({id, value: Number(value), scale, votes: pos(extra.votes) || 0, ...(extra.state ? {state: String(extra.state)} : {})}); };
+    for (const id of ["tmdb", "imdb"]) { const v = src(id); if (v) add(id, v.rating, 10, v); }
+    const meta = src("metascore"); if (meta) add("metascore", meta.rating, 100);
+    const rt = src("rotten_tomatoes"); if (rt) { add("rottentomatoes", rt.rating, 100, {state: rt.state}); add("rottentomatoes_audience", rt.user_rating, 100, {state: rt.user_state}); }
+    const mal = src("mal"); if (mal) add("mal", mal.rating, 10, mal);
     if (score === null && !distribution && !external.length) return null;
     return {score, votes, distribution, external};
+  }
+
+  // ---- Bingr-gegevens (alleen lezen): gezien en bibliotheek uit de Bingr-accountsecties profile.<id> en catalogmeta ----
+  // Sleutels volgens docs/ACCOUNT.md (build 154): films w:m:tmdb:<id> / w:m:imdb:<tt> / w:m:t:<norm>|<jaar>, series w:s:<show>,
+  // afleveringen w:e:<show>|<seizoen>-<aflevering>. Per item wint de nieuwste gebeurtenis over alle sleutels (toevoeging of verwijdering).
+  const normTitle = s => String(s || "").replace(/\s*\(\d{4}\)\s*$/, "").normalize("NFKD").replace(/\p{Mn}/gu, "").toLowerCase()
+    .replace(/&/g, "and").replace(/\+/g, "plus").replace(/[^\p{L}\p{N}]/gu, "");
+  const stamp = v => { if (typeof v === "number") return v < 1e12 ? v * 1000 : v; const d = Date.parse(v); return Number.isFinite(d) ? d : 0; };
+  const forms = item => {
+    const out = [];
+    if (Number(item?.ids?.tmdb) > 0) out.push("tmdb:" + Number(item.ids.tmdb));
+    if (/^tt\d+$/.test(item?.ids?.imdb || "")) out.push("imdb:" + item.ids.imdb);
+    const n = normTitle(item?.title), y = Number(item?.year) || 0;
+    if (n) for (const yy of y ? [y, y - 1, y + 1] : [0]) out.push("t:" + n + "|" + yy);
+    return out;
+  };
+  /** Maakt van de Bingr-secties een zoekindex. Zonder bruikbare gegevens: null. Schrijft nooit iets terug. */
+  function bingrIndex(profile, catalog) {
+    if (!profile || typeof profile !== "object") return null;
+    const events = (list, removedMap) => {
+      const map = new Map();
+      const put = (id, at, on) => { id = String(id); const old = map.get(id); const t = stamp(at); if (!old || t > old.at || (t === old.at && !on)) map.set(id, {at: t, on}); };
+      for (const e of Array.isArray(list) ? list : []) { if (typeof e === "string") put(e, 0, true); else if (e && e.id != null) put(e.id, e.at ?? e.date, !e.removed); }
+      if (removedMap && typeof removedMap === "object") for (const [id, at] of Object.entries(removedMap)) put(id, at, false);
+      return map;
+    };
+    const rem = profile.removed || {};
+    const watched = events(profile.watched, rem.watched);
+    const newest = keys => { let best = null; for (const k of keys) { const e = watched.get(k); if (e && (!best || e.at > best.at || (e.at === best.at && !e.on))) best = e; } return best ? best.on : false; };
+    const items = catalog?.items && typeof catalog.items === "object" ? catalog.items : {};
+    const remap = catalog?.remap && typeof catalog.remap === "object" ? catalog.remap : {};
+    const canon = id => { const i = String(id).indexOf("|"); const k = i < 0 ? String(id).toLowerCase() : String(id).slice(0, i).toLowerCase() + String(id).slice(i); return remap[k.toLowerCase()]?.to || k; };
+    const meta = id => { const k = canon(id); return items[k] || items[String(k).toLowerCase()] || null; };
+    const library = new Set();
+    for (const field of ["myList", "favorites"]) {
+      for (const [id, e] of events(profile[field], rem[field])) {
+        if (!e.on) continue;
+        const m = meta(id); if (!m || (m.k !== "movie" && m.k !== "series")) continue;
+        const kind = m.k === "movie" ? "movie" : "show";
+        if (Number(m.tmdb) > 0) library.add(kind + ":tmdb:" + Number(m.tmdb));
+        const n = normTitle(m.t); if (n) library.add(kind + ":t:" + n + "|" + (Number(m.y) || 0));
+      }
+    }
+    const kindOf = item => item.kind === "movie" ? "movie" : "show";
+    return {
+      size: watched.size + library.size,
+      movieWatched: item => newest(forms(item).map(f => "w:m:" + f)),
+      showWatched: item => newest(forms(item).map(f => "w:s:" + f)),
+      episodeWatched: (item, s, e) => newest(forms(item).map(f => "w:e:" + f + "|" + s + "-" + e)),
+      inLibrary: item => forms(item).some(f => library.has(kindOf(item) + ":" + f))
+    };
   }
 
   /** Maakt van een Trakt-show/film-object een eenvoudig item. */
@@ -186,7 +233,7 @@
   }
   const unique = (items, key = x => x.kind + ":" + (x.ids?.trakt || x.ids?.demo || x.title)) => { const seen = new Set(); return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
-  const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings,
+  const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle,
     pkce, authorizeURL, parseOAuthReturn, verifyPin, duration, randomToken,
     dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackLogic = api;
