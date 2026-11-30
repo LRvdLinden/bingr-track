@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");
+const fs = require("node:fs"), path = require("node:path");
 const L = require("../web/logic.js");
 const D = require("../web/data.js");
 
@@ -70,7 +71,7 @@ test("voorbeeldagenda: vandaag vier afleveringen, elke week gevuld", () => {
 });
 
 test("config.js: versie en build gelijk aan TrackVersion.xcconfig", () => {
-  const fs = require("node:fs"), path = require("node:path");
+
   const x = Object.fromEntries(fs.readFileSync(path.join(__dirname, "../TrackVersion.xcconfig"), "utf8").split("\n").map(l => l.match(/^\s*(\w+)\s*=\s*(\S+)/)).filter(Boolean).map(m => [m[1], m[2]]));
   const cfg = fs.readFileSync(path.join(__dirname, "../web/config.js"), "utf8");
   assert.ok(cfg.includes('version: "' + x.TRACK_VERSION + '"'), "version in web/config.js");
@@ -133,7 +134,7 @@ test("voorbeeldgegevens: verder kijken, kijklijst en agenda met films", async ()
 });
 
 test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () => {
-  const fs = require("node:fs"), path = require("node:path");
+
   const web = f => path.join(__dirname, "../web", f);
   const png = f => { const b = fs.readFileSync(web(f)); assert.equal(b.subarray(1, 4).toString(), "PNG", f); return {w: b.readUInt32BE(16), h: b.readUInt32BE(20), colorType: b[25]}; };
   for (const [f, n] of [["favicon-16.png", 16], ["favicon-32.png", 32], ["apple-touch-icon.png", 180], ["icon-192.png", 192], ["icon-512.png", 512], ["icon-512-maskable.png", 512]]) {
@@ -152,4 +153,65 @@ test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () =>
   for (const s of ['rel="icon" href="favicon.ico"', 'rel="apple-touch-icon" href="apple-touch-icon.png"', 'rel="manifest"', 'name="theme-color" content="#090909"']) assert.ok(html.includes(s), s);
   const src = fs.readFileSync(path.join(__dirname, "../Apple/Assets.xcassets/AppIcon.appiconset/icon.png"));
   assert.equal(src.readUInt32BE(16), 1024, "bron: het 1024px-app-icoon");
+});
+
+test("parseRatings: score, stemmen, verdeling en externe bronnen; null verdwijnt", () => {
+  const r = L.parseRatings(require("./ratings_nocturne.json"));   // echte Trakt-respons (shows/nocturne/ratings?extended=all)
+  assert.equal(r.score, 8.5); assert.equal(r.votes, 751);
+  assert.equal(r.distribution.length, 10); assert.equal(r.distribution[9], 302);
+  assert.deepEqual(r.external.map(e => e.id), ["tmdb", "imdb", "metascore", "rottentomatoes", "rottentomatoes_audience"]);   // mal (null) verborgen
+  assert.equal(r.external.find(e => e.id === "metascore").scale, 100);
+  assert.equal(r.external.find(e => e.id === "metascore").votes, 0);
+  assert.equal(r.external.find(e => e.id === "imdb").votes, 5958);
+  assert.equal(r.external.find(e => e.id === "rottentomatoes").state, "fresh");
+  assert.equal(r.external.find(e => e.id === "rottentomatoes_audience").value, 60);
+  const flat = L.parseRatings({rating: 7.26, votes: 9, distribution: {"7": 9}});   // seizoen/aflevering: alleen Trakt bovenaan
+  assert.equal(flat.score, 7.3); assert.deepEqual(flat.external, []);
+  assert.equal(L.parseRatings({trakt: {rating: 0, votes: 0, distribution: {}}, mal: {rating: null}}), null);
+  assert.equal(L.parseRatings(null), null);
+  assert.equal(L.parseRatings({trakt: {rating: 7, votes: 3}, mal: {rating: 8.5, votes: 4}}).external[0].id, "mal");
+});
+
+test("bingrIndex: gezien (films, series, afleveringen), nieuwste gebeurtenis wint, bibliotheek via catalogmeta", () => {
+  const profile = {
+    watched: [{id: "w:m:tmdb:603", at: "2026-11-01T10:00:00Z"}, {id: "w:m:t:amelie|2001", at: "2026-11-01T10:00:00Z"}, {id: "w:e:tmdb:7|2-3", at: 1_790_000_000},
+      {id: "w:m:imdb:tt0111161", at: "2026-10-01T10:00:00Z"}],
+    removed: {watched: {"w:m:imdb:tt0111161": "2026-11-05T10:00:00Z"}},
+    myList: [{id: "SRV|a1", at: "2026-11-01T10:00:00Z"}, {id: "srv|a2", at: "2026-11-01T10:00:00Z", removed: true}],
+    favorites: [{id: "srv|a3", at: "2026-11-01T10:00:00Z"}]
+  };
+  const catalog = {items: {"srv|a1": {t: "The Matrix", y: 1999, k: "movie", tmdb: 603}, "srv|a2": {t: "Weg", y: 2000, k: "movie", tmdb: 1}, "srv|a3": {t: "Serie Drie", y: 2020, k: "series"}, "srv|ch": {t: "NPO 1", k: "channel"}}};
+  const b = L.bingrIndex(profile, catalog);
+  assert.equal(b.movieWatched({title: "x", ids: {tmdb: 603}}), true);
+  assert.equal(b.movieWatched({title: "Amélie", year: 2002, ids: {}}), true);   // titel, jaar ±1
+  assert.equal(b.movieWatched({title: "Amélie", year: 2005, ids: {}}), false);
+  assert.equal(b.movieWatched({title: "y", ids: {imdb: "tt0111161"}}), false);  // later verwijderd
+  assert.equal(b.episodeWatched({title: "s", ids: {tmdb: 7}}, 2, 3), true);
+  assert.equal(b.episodeWatched({title: "s", ids: {tmdb: 7}}, 2, 4), false);
+  assert.equal(b.showWatched({title: "s", ids: {tmdb: 7}}), false);
+  assert.equal(b.inLibrary({kind: "movie", title: "The Matrix", year: 1999, ids: {tmdb: 603}}), true);
+  assert.equal(b.inLibrary({kind: "movie", title: "Weg", year: 2000, ids: {tmdb: 1}}), false);   // verwijderd uit Mijn lijst
+  assert.equal(b.inLibrary({kind: "show", title: "Serie Drie", year: 2020, ids: {}}), true);   // alleen op titel (favoriet zonder tmdb)
+  assert.equal(b.inLibrary({kind: "movie", title: "NPO 1", ids: {}}), false);
+  assert.equal(L.bingrIndex(null, null), null);
+});
+
+test("Bingr-rood: exact #E50914 (licht #ff2a35 en #ff5a63), geen oude rood-tinten, AA-contrast", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../web/track.css"), "utf8");
+  const v = n => new RegExp("--" + n + ":(#[0-9a-fA-F]{6})").exec(css)?.[1].toLowerCase();
+  assert.equal(v("accent"), "#e50914");
+  assert.equal(v("accent2"), "#ff2a35");
+  assert.equal(v("accent3"), "#ff5a63");
+  const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  assert.ok(ratio("#ffffff", "#e50914") >= 4.5, "witte tekst op Bingr-rood");
+  for (const bg of ["#090909", "#161617", "#1a1a1c", "#2a0b0e"]) {
+    assert.ok(ratio("#ff2a35", bg) >= 4.5, "accent2 op " + bg);
+    assert.ok(ratio("#ff5a63", bg) >= 4.5, "accent3 op " + bg);
+  }
+  assert.ok(ratio("#e50914", "#090909") >= 3, "Bingr-rood als vlak/rand op donker (UI-element, 3:1)");
+  for (const f of ["track.css", "app.js", "logic.js", "data.js", "index.html", "manifest.webmanifest"]) {
+    const txt = fs.readFileSync(path.join(__dirname, "../web", f), "utf8");
+    assert.ok(!/ff454f|ff6a72|ff8a91|ff9aa0|c4232d|255, ?69, ?79|255, ?106, ?114/i.test(txt), "oud rood in " + f);
+  }
 });

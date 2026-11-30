@@ -81,7 +81,17 @@
       if (Number.isSafeInteger(tmdb) && tmdb > 0) q.set("id", String(tmdb));
       try { const r = await http(base + "/functions/v1/title-meta?" + q, null, {apikey: key}, "GET"); return r.status === 200 ? r.data : null; } catch { return null; }
     }
-    return {ok, login, restore, logout, profiles, profileLock, traktConfig, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
+    /** Bingr-bibliotheek en gezien-stand (alleen lezen): de secties van één profiel en `catalogmeta`. Faalt de server, dan null. */
+    async function libraryState(profileID) {
+      if (!session || !profileID) return null;
+      const name = "profile." + profileID;
+      try {
+        const r = await device("get_state", {sections: [name, "catalogmeta"]});
+        const p = r?.sections?.[name]?.data;
+        return p && typeof p === "object" ? {profile: p, catalog: r.sections?.catalogmeta?.data || null} : null;
+      } catch { return null; }
+    }
+    return {ok, login, restore, libraryState, logout, profiles, profileLock, traktConfig, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
   }
   const api = {create};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackBingr = api;

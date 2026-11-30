@@ -150,6 +150,21 @@
   const sk = k => "track.v2." + S.scope + "." + k;
   // kluis van de schil: sleutel is gebruiker.profiel (sessie) of gebruiker.qprofiel (wachtrij)
   const vaultScope = k => { const [u, ...rest] = S.scope.split("."); return (u || "local") + "." + (k === "queue" ? "q" : "") + (rest.join("-") || "guest"); };
+  /** Bewaart openbare beoordelingen op dit apparaat (max. 24 uur, hooguit 120 items); werkt ook zonder opslag. */
+  function ratingsKV() {
+    const KEY = "track.rt";
+    const read = () => { try { const v = JSON.parse(store.get(KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+    return {
+      get: k => { const e = read()[k]; return e && typeof e.at === "number" ? e : null; },
+      set: (k, v) => {
+        const all = read(); all[k] = v;
+        const keys = Object.keys(all).filter(x => Date.now() - all[x].at > 24 * 3600000);
+        for (const x of keys) delete all[x];
+        const rest = Object.entries(all).sort((a, b) => b[1].at - a[1].at);
+        try { store.set(KEY, JSON.stringify(Object.fromEntries(rest.slice(0, 120)))); } catch { /* vol of geblokkeerd */ }
+      }
+    };
+  }
   const engine = TraktCore.createEngine({
     getClient: () => ({id: clientID(), secret: C.traktClientId ? "" : S.traktCfg?.secret || ""}),
     http, redirectURI: C.traktClientId ? redirectURI() : undefined,
@@ -159,7 +174,7 @@
       clear: k => hasBridge() ? native("clearTraktSession", {scope: vaultScope(k)}) : store.del(sk(k))
     }
   });
-  const data = TrackData.create({engine, clientID, demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
+  const data = TrackData.create({engine, clientID, kv: ratingsKV(), bingr: () => S.bingrIdx, demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
 
   // korte geheugencache: tabwissels voelen direct aan, wijzigingen maken hem leeg
   const memo = new Map();
@@ -299,7 +314,7 @@
     engine.stop(); S.switching = true; reportState();
     S.profile = p || localProfile();
     S.scope = p && bingr.userID ? bingr.userID + "." + p.id : "local";
-    S.traktCfg = null; S.viaBingr = false;
+    S.traktCfg = null; S.viaBingr = false; S.bingrIdx = null;
     invalidate();
     await engine.load(S.scope);
     store.set("track.bingr.profile", p ? p.id : "");
@@ -315,8 +330,21 @@
       } catch { /* Bingr-gegevens niet bereikbaar: verder zonder */ }
     }
     if (engine.linked()) { engine.start(); }
+    void loadBingr(p);
     S.switching = false;
     renderChrome(); if (S.routed) renderTab(); else if (!S.gated) route(true); reportState();
+  }
+  /** Haalt (alleen lezen) de gezien-stand en bibliotheek van het Bingr-profiel op. Zonder Bingr of bij een fout: Track werkt gewoon zonder verrijking. */
+  async function loadBingr(p, quiet) {
+    if (!p || p.local || !bingr.session) { if (S.bingrIdx) { S.bingrIdx = null; invalidate(); } return; }
+    try {
+      const lib = await bingr.libraryState(p.id);
+      if (S.profile?.id !== p.id) return;
+      const idx = lib ? L.bingrIndex(lib.profile, lib.catalog) : null;
+      const changed = (idx?.size || 0) !== (S.bingrIdx?.size || 0);
+      S.bingrIdx = idx; S.bingrAt = Date.now();
+      if (changed) { invalidate(); if (!S.switching && S.routed && !S.gated) renderTab(); }
+    } catch { /* geen Bingr-verrijking */ }
   }
   /** Profiel kiezen; vraagt de pincode als het profiel er een heeft. */
   async function chooseProfile(p, pickerClose) {
@@ -640,7 +668,8 @@
           body.append(h("div", {class: "next"}, h("div", null, h("span", null, t("nextEpisode")), h("b", null, epText(d.next.season, d.next.number) + (d.next.title ? " · " + d.next.title : ""))), btn));
         }
         body.append(h("p", null, overview || t("overviewMissing")));
-        if (d.genres?.length) body.append(h("div", {class: "tags"}, d.genres.slice(0, 6).map(g => h("span", null, g.replaceAll("-", " ")))));
+        const tags = [...(data.inBingr(d) ? [h("span", {class: "bingr-tag"}, t("inBingr"))] : []), ...(d.genres || []).slice(0, 6).map(g => h("span", null, g.replaceAll("-", " ")))];
+        if (tags.length) body.append(h("div", {class: "tags"}, tags));
         const actions = h("div", {class: "actions"});
         const wl = h("button", {type: "button", class: "btn ghost sm", "aria-pressed": String(data.inWatchlist(d))});
         const wlLabel = () => { wl.textContent = data.inWatchlist(d) ? "✓ " + t("inWatchlist") : "+ " + t("addWatchlist"); wl.setAttribute("aria-pressed", String(data.inWatchlist(d))); };
@@ -648,8 +677,8 @@
         wlLabel(); actions.append(wl);
         if (d.kind === "movie") {
           const seen = h("button", {type: "button", class: "btn ghost sm"});
-          const sl = () => { seen.textContent = data.movieSeen(d) ? "✓ " + t("seen") : t("markSeen"); };
-          seen.onclick = () => { if (d.demo || data.mode() === "demo") demoNote(); data.toggleMovieSeen(d); invalidate(); sl(); };
+          const sl = () => { seen.textContent = data.movieSeen(d) ? "✓ " + (data.movieSeenSource(d) === "bingr" ? t("seenInBingr") : t("seen")) : t("markSeen"); };
+          seen.onclick = () => { if (data.movieSeenSource(d) === "bingr") { toast(t("seenInBingrNote")); return; } if (d.demo || data.mode() === "demo") demoNote(); data.toggleMovieSeen(d); invalidate(); sl(); };
           sl(); actions.append(seen);
         }
         actions.append(ext(bingrURL(d), {class: "btn sm"}, t("openInBingr")));
@@ -657,6 +686,7 @@
         const rate = h("div", {class: "stars", role: "group", "aria-label": t("ratingOf")});
         const drawRate = () => { const v = Math.round(data.ratingOf(d) / 2); rate.replaceChildren(...[1, 2, 3, 4, 5].map(n => h("button", {type: "button", "aria-pressed": String(n <= v), "aria-label": n + " / 5", onclick: () => { if (d.demo || data.mode() === "demo") demoNote(); data.setRating(d, n === v ? 0 : n * 2); invalidate(); drawRate(); }}, icon("star", 26, 1.6, n <= v ? "currentColor" : "none")))); };
         drawRate(); body.append(h("div", null, h("p", {class: "small"}, t("ratingOf")), rate));
+        const rts = ratingsSection(d); if (rts) body.append(rts);
         if (data.mode() !== "public") {
           const sel = h("select", {"aria-label": t("addToList")}, h("option", {value: ""}, t("addToList")));
           data.lists().then(ls => { if (!wasBack()) return; for (const l of ls) sel.append(h("option", {value: l.id}, l.name)); sel._lists = ls; }).catch(() => {});
@@ -668,14 +698,77 @@
   }
   const progressFill = pct => { const i = h("i"); i.style.width = Math.max(0, Math.min(100, pct)) + "%"; return i; };
 
+  // ---------- beoordelingen (serie, seizoen, aflevering, film) ----------
+  const numFmt = n => { try { return new Intl.NumberFormat(I.lang === "zh-Hans" ? "zh" : I.lang).format(n); } catch { return String(n); } };
+  const EXT_NAMES = {tmdb: "TMDB", imdb: "IMDb", metascore: "Metascore", rottentomatoes: "Rotten Tomatoes", rottentomatoes_audience: "Rotten Tomatoes", mal: "MyAnimeList"};
+  function ratingView(r) {
+    const out = h("div", {class: "stack"});
+    if (!r) { out.append(h("p", {class: "small"}, t("rtNone"))); return out; }
+    if (r.score) out.append(h("div", {class: "rt-score"}, h("strong", null, r.score.toFixed(1)), h("span", null, t("rtOutOf")), r.votes ? h("span", null, "· " + t("rtVotes", r.votes).replace(String(r.votes), numFmt(r.votes))) : null));
+    if (r.distribution) {
+      const max = Math.max(...r.distribution), list = h("div", {class: "rt-dist", role: "list", "aria-label": t("rtDist")});
+      for (let n = 10; n >= 1; n--) {
+        const v = r.distribution[n - 1], bar = h("div", {class: "bar", "aria-hidden": "true"}, progressFill(max ? v / max * 100 : 0));
+        list.append(h("div", {class: "rt-row", role: "listitem", "aria-label": n + ": " + numFmt(v)}, h("span", {"aria-hidden": "true"}, String(n)), bar, h("span", {"aria-hidden": "true"}, numFmt(v))));
+      }
+      out.append(list);
+    }
+    if (r.external.length) {
+      out.append(h("p", {class: "small"}, t("rtOthers")), h("div", {class: "rt-ext"}, r.external.map(e =>
+        h("div", {"data-source": e.id, ...(e.state ? {"data-state": e.state} : {})}, h("small", null, EXT_NAMES[e.id] || e.id),
+          h("b", null, e.scale === 100 ? Math.round(e.value) + (e.id.startsWith("rottentomatoes") ? "%" : "") : e.value.toFixed(1)),
+          e.id === "rottentomatoes" ? h("small", null, t("rtCritics")) : e.id === "rottentomatoes_audience" ? h("small", null, t("rtAudience")) :
+            e.votes ? h("small", null, t("rtVotes", e.votes).replace(String(e.votes), numFmt(e.votes))) : null))));
+    }
+    return out;
+  }
+  /** Beoordelingenblok in de stijl van Trakt: score, stemmen, verdeling en andere bronnen; series ook per seizoen en aflevering. */
+  function ratingsSection(d) {
+    if (d.demo || data.mode() === "demo" || !(d.ids?.trakt || d.ids?.slug)) return null;
+    const sec = h("section", {class: "rt", "aria-label": t("rtTitle")}, h("h3", null, t("rtTitle")));
+    const nav = h("div", {class: "rt-nav", role: "group", "aria-label": t("rtTitle")}), eps = h("div", {class: "rt-eps"}), view = h("div", {"aria-live": "polite"});
+    eps.hidden = true; nav.hidden = true;
+    sec.append(nav, eps, view);
+    const st = {season: null, episode: null, seasons: [], epList: [], token: 0};
+    function lists() {
+      nav.replaceChildren(...[[null, t("rtShow")], ...st.seasons.map(x => [x.number, t("rtSeason", x.number)])].map(([n, label]) =>
+        h("button", {type: "button", class: "rt-chip", "aria-pressed": String(st.season === n), onclick: () => { st.season = n; st.episode = null; void load(); draw(); }}, label)));
+      eps.hidden = st.season == null || !st.epList.length;
+      eps.replaceChildren(...st.epList.map(e => h("button", {type: "button", class: "rt-ep", "aria-pressed": String(st.episode === e.number),
+        onclick: () => { st.episode = st.episode === e.number ? null : e.number; draw(); }},
+        h("b", null, String(e.number)), h("span", null, e.title || t("rtEpisodes")), e.rating ? h("em", null, e.rating.toFixed(1)) : null)));
+    }
+    async function draw() {
+      lists();
+      const mine = ++st.token;
+      view.replaceChildren(h("div", {class: "skel"}, h("span", {class: "sr"}, t("loading")))); view.firstChild.style.height = "70px";
+      try {
+        const r = await data.ratingsFor(d, st.season ?? undefined, st.episode ?? undefined);
+        if (mine === st.token) view.replaceChildren(ratingView(r));
+      } catch { if (mine === st.token) view.replaceChildren(h("p", {class: "small"}, t("rtError"))); }
+    }
+    async function load() {
+      st.epList = [];
+      if (st.season == null) return;
+      const n = st.season;
+      try { const list = await data.episodesOf(d, n); if (st.season === n) { st.epList = list; lists(); } } catch { /* zonder afleveringenlijst verder */ }
+    }
+    if (d.kind === "show") data.seasonsOf(d).then(list => { st.seasons = list; nav.hidden = list.length === 0; lists(); }).catch(() => {});
+    draw();
+    return sec;
+  }
+
   function checkButton(en, after) {
     const b = h("button", {type: "button", class: "check", "aria-pressed": String(data.isSeen(en)), "aria-label": t("markSeen") + ": " + en.show.title + (en.movie ? "" : " " + epText(en.season, en.number))}, icon("check", 18, 3));
+    const mark = () => { const only = data.seenSource(en) === "bingr"; b.classList.toggle("bingr", only); if (only) b.title = t("seenInBingr"); else b.removeAttribute("title"); };
+    mark();
     b.onclick = ev => {
       ev.stopPropagation();
+      if (data.seenSource(en) === "bingr") { toast(t("seenInBingrNote")); return; }   // Track schrijft nooit naar Bingr
       if (en.at && Date.parse(en.at) > Date.now()) { toast(t("notAired")); return; }
       if (en.show.demo || data.mode() === "demo") demoNote();
       const on = data.toggleSeen(en); invalidate();
-      b.setAttribute("aria-pressed", String(on)); after(on);
+      b.setAttribute("aria-pressed", String(on)); mark(); after(on);
     };
     return b;
   }
@@ -799,6 +892,7 @@
       [inWl ? t("removeWatchlist") : t("addWatchlist"), () => { if (item.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(item); invalidate(); toast(inWl ? t("removeWatchlist") : t("inWatchlist")); renderTab(); }]];
     const seen = en ? data.isSeen(en) : item.kind === "movie" ? data.movieSeen(item) : null;
     if (seen != null) out.push([seen ? t("markUnseen") : t("markSeen"), () => {
+      if ((en ? data.seenSource(en) : data.movieSeenSource(item)) === "bingr") { toast(t("seenInBingrNote")); return; }
       if (en?.at && Date.parse(en.at) > Date.now() && !seen) { toast(t("notAired")); return; }
       if (item.demo || data.mode() === "demo") demoNote();
       en ? data.toggleSeen(en) : data.toggleMovieSeen(item); invalidate(); renderTab();
@@ -814,6 +908,7 @@
     const item = o.item, art = poster(item, "", o.wide);
     if (o.progress > 0) art.append(h("div", {class: "art-bar"}, progressFill(o.progress)));
     if (o.badge) art.append(h("div", {class: "bdg-abs"}, o.badge));
+    if (data.inBingr(item)) art.append(h("span", {class: "bingr-lbl"}, t("inBingr")));
     if (o.pills) art.append(o.pills);
     const open = () => openDetail(item);
     return h("div", {class: "card " + (o.wide ? "land" : "post"), "data-title": item.title},
@@ -1227,7 +1322,7 @@
   }
   window.addEventListener("hashchange", () => route());
   window.addEventListener("online", () => { invalidate(); if (engine.linked()) void engine.tick(); });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { void revalidate(); if (engine.linked() && !S.gated) void engine.tick(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (S.profile && !S.gated && Date.now() - (S.bingrAt || 0) > 10 * 60000) void loadBingr(S.profile); void revalidate(); if (engine.linked() && !S.gated) void engine.tick(); } });
   wideMQ.addEventListener?.("change", () => { renderChrome(); if (S.routed) renderTab(); });
   // zoeken: ⌘K / Ctrl+K en "/" (buiten invoervelden)
   function goSearch() {
