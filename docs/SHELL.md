@@ -65,15 +65,25 @@ in Instellingen een taal of laat de keuze op automatisch (browsertaal; onbekend 
 ## Brug voor netwerk, PKCE, pincode en kluis
 
 Bestaat `native(action, data)` (iOS: `messageHandlers.track`, Android: `window.TrackNative.send(json)`, antwoord via `window.reply(id,{value|error})`),
-dan gebruikt de web die voor: `config` (Bingr-URL, publishable key, Trakt-client-ID, Face ID), `request` (alle verzoeken naar Bingr en api.trakt.tv),
+dan gebruikt de web die voor: `config` (Bingr-URL, publishable key, Trakt-client-ID, Face ID), `request` (alle verzoeken naar Bingr, api.trakt.tv en auth.trakt.tv; antwoord met `status`, `data` en `headers`, ook `Retry-After` bij 429),
 `pkce`, `verifyPIN`, `open`, `read/save/clearTraktSession` (Trakt-sessie en -wachtrij in de kluis; scope `gebruiker.profiel`, wachtrij `gebruiker.qprofiel`) en
 `readFaceID`/`enableFaceID`/`updateFaceID`/`disableFaceID`. Zonder brug (gewone browser) doet de web alles zelf: fetch, WebCrypto en `localStorage`.
 
 ## Trakt koppelen (OAuth met PKCE)
 
-- Browser: redirect-URI `https://track.bingr.online/`; de web leidt zelf door naar trakt.tv en verwerkt `?code=&state=` bij terugkeer.
+- Browser: redirect-URI `https://track.bingr.online/`; de web leidt zelf door naar auth.trakt.tv en verwerkt `?code=&state=` bij terugkeer.
 - Schil: redirect-URI `bingrtrack://oauth/trakt`. De web vraagt `pkce`, slaat verifier en state op en vraagt `open` met de autorisatie-URL.
   De schil opent die in een browsersessie (`ASWebAuthenticationSession` / Custom Tab) en geeft de terugkeer-URL door met
   `window.oauth(url)` (alias van `window.bingrTrackOAuth(url)`, geeft een Promise<boolean>). De web controleert `state`, wisselt de code in met de verifier en meldt de nieuwe state.
 - Beide redirect-URI's moeten bij de Trakt-app staan. Het client-ID komt uit `config.js` (`TRACK_TRAKT_CLIENT_ID`, publiek) of uit de schil-`config`.
   Zonder client-ID toont de app (na het inloggen) een instructie; met een Bingr-login koppelt hij via een apparaatcode.
+
+### Build 10: OAuth-host `auth.trakt.tv`
+
+De autorisatie-URL is `https://auth.trakt.tv/oauth/authorize`; token, verversen, intrekken (`/oauth/revoke`) en apparaatcode (`/oauth/device/*`) lopen
+via `https://auth.trakt.tv` (de rest blijft `https://api.trakt.tv`). Gevolgen voor de schillen:
+- `request` moet host `auth.trakt.tv` toestaan (naast api.trakt.tv; alleen POST nodig), en `open` moet `auth.trakt.tv` accepteren
+  (iOS: de controle op host `trakt.tv` + pad `/oauth/authorize` in `BingrTrack.swift`; Android: `TrackBridge.java`, lijst met toegestane hosts).
+- De web stuurt na ontkoppelen een `POST /oauth/revoke`; mislukt dat, dan wordt toch ontkoppeld.
+- `sync.error` in de `state`-melding is nu een vertaalde tekst in de taal van de app (geen vaste Nederlandse zin meer).
+- Verwacht de schil een foutcode, dan staat die in de web in `engine.status().errorKey` (relink, dropped, notFound, paused, unreachable); de schil krijgt alleen de tekst.
