@@ -81,20 +81,79 @@ with sync_playwright() as p:
     for seg in ["Geschiedenis", "Beoordelingen", "Statistieken", "Mijn lijsten"]:
         pg.click(f'.chip:has-text("{seg}")'); pg.wait_for_timeout(500); pg.screenshot(path=f"{out}/d-lijsten-{seg.split()[0].lower()}.png")
     check(not errs, "geen scriptfouten (desktop): " + "; ".join(errs[:3]))
-    # --- schil-modus
+    # --- schil-modus (met nagebootste brug van de iOS- of Android-schil)
+    STUB = """
+      window.__msgs = [];
+      const post = m => window.__msgs.push(typeof m === 'string' ? JSON.parse(m) : m);
+      const answer = q => { let v = null;
+        if (q.action === 'config') v = {url:'https://x.supabase.co', key:'sb_publishable_x', trakt:'', faceID:false, faceIDEnabled:false};
+        else if (q.action === 'request') v = {status:200, data:{}};
+        else if (q.action === 'readTraktSession') v = null; else v = true;
+        setTimeout(() => window.reply(q.id, {value:v}), 0); };
+      if (%s === 'ios') window.webkit = {messageHandlers:{bingr:{postMessage:post}, track:{postMessage:answer}}};
+      else { window.BingrAndroid = {postMessage:post}; window.TrackNative = {send:m => answer(JSON.parse(m))}; }
+    """
     for sh in ["ios", "android"]:
-        pg, errs = page(390, 844, f"?shell={sh}#agenda")
-        pg.evaluate("""()=>{window.__msgs=[];window.webkit={messageHandlers:{bingr:{postMessage:m=>window.__msgs.push(m)}}};window.BingrAndroid={onTab:id=>window.__msgs.push({type:'tab',id}),onProfileMenu:()=>window.__msgs.push({type:'profileMenu'})}}""")
+        ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL")
+        pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
+        pg.add_init_script(STUB % json.dumps(sh))
+        pg.goto(base + f"?shell={sh}#agenda"); pg.wait_for_selector(".picker"); pg.wait_for_timeout(500)
+        msgs = pg.evaluate("window.__msgs"); states = [m for m in msgs if m.get("type") == "state"]
+        check(states and states[-1]["profile"] is None and states[-1]["signedIn"] is False, f"shell={sh}: zonder sessie meldt de web geen profiel (login-scherm)")
+        pg.screenshot(path=f"{out}/s-{sh}-login.png")
+        pg.click(".picker .chip"); pg.wait_for_timeout(800)
+        states = [m for m in pg.evaluate("window.__msgs") if m.get("type") == "state"]
+        check(states[-1]["profile"] and states[-1]["profile"]["name"] == "Gast", f"shell={sh}: na 'Doorgaan zonder account' meldt de web het profiel")
+        check(states[-1]["trakt"]["status"] in ("unavailable", "unlinked") and "sync" in states[-1], f"shell={sh}: state bevat trakt en sync")
         check(not pg.locator(".tabbar").is_visible() and not pg.locator(".side").is_visible(), f"shell={sh}: eigen navigatie verborgen")
+        check(pg.locator(".profile-btn").evaluate("e=>getComputedStyle(e).visibility") == "hidden", f"shell={sh}: web-profielknop verborgen (schil tekent hem)")
         pad = pg.locator(".page").evaluate("e=>parseFloat(getComputedStyle(e).paddingBottom)")
         check(pad >= (110 if sh == "ios" else 96), f"shell={sh}: onderpadding {pad}")
         pg.evaluate("location.hash='#lijsten'"); pg.wait_for_timeout(600)
-        msgs = pg.evaluate("window.__msgs")
-        check({"type": "tab", "id": "lijsten"} in msgs, f"shell={sh}: tab gemeld {msgs}")
-        pg.click(".profile-btn"); msgs = pg.evaluate("window.__msgs")
-        check({"type": "profileMenu"} in msgs, f"shell={sh}: profileMenu gemeld")
-        pg.screenshot(path=f"{out}/s-{sh}.png"); check(not errs, f"shell={sh}: geen scriptfouten")
-
+        check({"type": "tab", "id": "lijsten"} in pg.evaluate("window.__msgs"), f"shell={sh}: tab gemeld")
+        n = len(pg.evaluate("window.__msgs")); pg.evaluate("window.shellCommand({cmd:'state'})"); pg.wait_for_timeout(300)
+        check(len(pg.evaluate("window.__msgs")) > n, f"shell={sh}: shellCommand state antwoordt")
+        pg.screenshot(path=f"{out}/s-{sh}.png"); check(not errs, f"shell={sh}: geen scriptfouten: " + "; ".join(errs[:3]))
+    # --- Bingr-account: inloggen, profielkeuze, profielmenu en pincode (nagebootste Supabase)
+    CFG2 = "window.TRACK_CONFIG={traktClientId:'',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
+    def supa(route):
+        r = route.request; h = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
+        if r.method == "OPTIONS": return route.fulfill(status=204, headers=h)
+        body = json.loads(r.post_data or "{}") if r.post_data else {}
+        if r.url.endswith("/functions/v1/login"): out = {"access_token": "a", "refresh_token": "r", "user": {"id": "11111111-2222-3333-4444-555555555555", "email": "a@b.c"}}
+        elif r.url.endswith("/functions/v1/device-auth"):
+            act = body.get("action")
+            if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}, {"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}]}
+            elif act == "get_state": out = {"sections": {"profile.p2": {"data": {"pin": "1234"}}}}
+            else: out = {}
+        else: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")
+        route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps(out))
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); pg = ctx.new_page(); errs = []
+    pg.on("pageerror", lambda e: errs.append(str(e)))
+    pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG2) if r.request.url.endswith("/config.js") else supa(r) if "supabase.co" in r.request.url else r.continue_() if r.request.url.startswith(base) else r.abort())
+    pg.goto(base); pg.wait_for_selector(".page .head"); pg.wait_for_timeout(400)
+    pg.click(".profile-btn"); pg.click(".menu .m-item:has-text('Inloggen bij Bingr')"); pg.wait_for_selector(".sheet form")
+    pg.fill("input[type=email]", "a@b.c"); pg.fill("input[type=password]", "geheim"); pg.click(".sheet button[type=submit]")
+    pg.wait_for_selector(".picker .pcell"); pg.screenshot(path=f"{out}/m-profielkeuze.png")
+    check(pg.locator(".picker .pcell").count() == 2 and "Wie kijkt er?" in pg.locator(".picker").inner_text(), "Bingr: profielkeuze 'Wie kijkt er?' met 2 profielen")
+    pg.click(".picker .pcell:has-text('Léon')"); pg.wait_for_timeout(600)
+    check(pg.locator(".profile-btn .avatar").inner_text() == "L", "Bingr: gekozen profiel Léon (initiaal L)")
+    pg.click(".profile-btn"); pg.wait_for_selector(".menu")
+    labels = [x.strip() for x in pg.locator(".menu .m-item").all_inner_texts()]
+    pg.screenshot(path=f"{out}/m-menu-bingr.png")
+    for want in ["Emma", "Profiel wisselen", "Profielen beheren", "Instellingen", "Account", "Support", "Uitloggen"]:
+        check(want in labels, f"Bingr-menu bevat {want}")
+    pg.click(".menu .m-item:has-text('Emma')"); pg.wait_for_selector(".pin-keys")
+    for k in "9999": pg.click(f".pin-keys button:text-is('{k}')")
+    pg.wait_for_timeout(300); check("Onjuiste pincode" in pg.locator(".pin-msg").inner_text(), "Bingr: foute pincode wordt geweigerd")
+    for k in "1234": pg.click(f".pin-keys button:text-is('{k}')")
+    pg.wait_for_timeout(800); check(pg.locator(".profile-btn .avatar").inner_text() == "E", "Bingr: pincode 1234 geeft toegang tot Emma")
+    pg.reload(); pg.wait_for_selector(".page .head"); pg.wait_for_timeout(600)
+    check(pg.locator(".profile-btn .avatar").inner_text() == "E", "Bingr: sessie en profiel blijven na herladen")
+    pg.click(".profile-btn"); pg.click(".menu .m-item:has-text('Uitloggen')"); pg.wait_for_timeout(600)
+    check(pg.locator(".profile-btn .avatar").inner_text() == "G", "Bingr: uitloggen geeft weer Gast")
+    check(not errs, "Bingr: geen scriptfouten: " + "; ".join(errs[:3]))
     # --- live-modus met nagebootste Trakt-API (geen netwerk nodig)
     CFG = "window.TRACK_CONFIG={traktClientId:'testclient',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
     iso = lambda d: __import__("datetime").datetime.utcnow().replace(microsecond=0) - __import__("datetime").timedelta(minutes=30) + __import__("datetime").timedelta(days=d)

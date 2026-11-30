@@ -37,7 +37,7 @@
     openInBingr: "Open in Bingr", nextEpisode: "Volgende aflevering", nothingNext: "Geen nieuwe aflevering om te kijken.", overviewMissing: "Geen beschrijving beschikbaar.", loading: "Laden…",
     loadFailed: "Laden mislukt. Controleer je verbinding.", retry: "Opnieuw proberen", offline: "Je bent offline. Je ziet de laatst opgehaalde gegevens.",
     movie: "Film", show: "Serie", ratingOf: "Je beoordeling", clearRating: "Beoordeling wissen", minutes: "min", shellNotice: "",
-    notAired: "Deze aflevering is nog niet uitgekomen.", syncFailed: "Synchroniseren is niet gelukt.", syncDone: "Gesynchroniseerd.", demoBadge: "Voorbeeld"
+    continueGuest: "Doorgaan zonder account", notAired: "Deze aflevering is nog niet uitgekomen.", syncFailed: "Synchroniseren is niet gelukt.", syncDone: "Gesynchroniseerd.", demoBadge: "Voorbeeld"
   };
   const en = {
     today: "Today", agenda: "Calendar", discover: "Discover", lists: "Lists", settings: "Settings",
@@ -75,7 +75,7 @@
     openInBingr: "Open in Bingr", nextEpisode: "Next episode", nothingNext: "No new episode to watch.", overviewMissing: "No description available.", loading: "Loading…",
     loadFailed: "Loading failed. Check your connection.", retry: "Try again", offline: "You are offline. You see the last loaded data.",
     movie: "Movie", show: "Show", ratingOf: "Your rating", clearRating: "Clear rating", minutes: "min", shellNotice: "",
-    notAired: "This episode has not aired yet.", syncFailed: "Sync failed.", syncDone: "Synced.", demoBadge: "Sample"
+    continueGuest: "Continue without an account", notAired: "This episode has not aired yet.", syncFailed: "Sync failed.", syncDone: "Synced.", demoBadge: "Sample"
   };
   const tables = {nl, en};
   let lang = "nl";

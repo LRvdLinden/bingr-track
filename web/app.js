@@ -15,6 +15,28 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* geen opslag */ } mem.delete(k); }
   };
 
+  // ---------- brug naar de native schil (netwerk, PKCE, pincontrole, Trakt-kluis, Face ID) ----------
+  // De iOS- en Android-schil bieden `native(action, data)` aan (iOS: messageHandlers.track, Android: window.TrackNative) en antwoorden
+  // via window.reply(id, {value}|{error}). Zonder brug (gewone browser) doet de web alles zelf met fetch, WebCrypto en localStorage.
+  const hasBridge = () => Boolean(window.webkit?.messageHandlers?.track || window.TrackNative);
+  let sequence = 0; const waitingCalls = new Map();
+  window.reply = (id, result) => {
+    const job = waitingCalls.get(id); if (!job) return;
+    waitingCalls.delete(id); clearTimeout(job.timer);
+    if (result?.error) job.reject(new Error(result.error)); else job.resolve(result?.value);
+  };
+  function native(action, data = {}) {
+    const id = ++sequence;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => { waitingCalls.delete(id); reject(new Error("timeout")); }, 35000);
+      waitingCalls.set(id, {resolve, reject, timer});
+      const msg = {id, action, ...data};
+      if (window.webkit?.messageHandlers?.track) window.webkit.messageHandlers.track.postMessage(msg);
+      else if (window.TrackNative) window.TrackNative.send(JSON.stringify(msg));
+      else window.reply(id, {error: "geen brug"});
+    });
+  }
+
   // ---------- schil (iOS / Android) ----------
   const query = new URLSearchParams(location.search);
   const shell = ["ios", "android"].includes(query.get("shell")) ? query.get("shell") : "";
@@ -25,8 +47,9 @@
     try {
       if (shell === "ios" && window.webkit?.messageHandlers?.bingr) { window.webkit.messageHandlers.bingr.postMessage({type, ...payload}); return true; }
       if (shell === "android" && window.BingrAndroid) {
-        const fn = {tab: "onTab", profileMenu: "onProfileMenu", open: "onOpen", oauth: "onOAuth"}[type];
-        if (typeof window.BingrAndroid[fn] === "function") { window.BingrAndroid[fn](payload.id ?? payload.url ?? ""); return true; }
+        if (typeof window.BingrAndroid.postMessage === "function") { window.BingrAndroid.postMessage(JSON.stringify({type, ...payload})); return true; }
+        const fn = {tab: "onTab", profileMenu: "onProfileMenu", open: "onOpen", oauth: "onOAuth", state: "onState"}[type];
+        if (typeof window.BingrAndroid[fn] === "function") { window.BingrAndroid[fn](type === "state" ? JSON.stringify({type, ...payload}) : payload.id ?? payload.url ?? ""); return true; }
       }
     } catch { /* schil reageert niet */ }
     return false;
@@ -76,14 +99,23 @@
     s.innerHTML = ICONS[name];
     return s;
   }
+  /** Opent een externe URL via de schil (brug of bericht); geeft false als de browser het zelf moet doen. */
+  function openURL(url) {
+    if (hasBridge()) { native("open", {url}).catch(() => window.open(url, "_blank", "noopener")); return true; }
+    return toShell("open", {url});
+  }
   function ext(url, props, ...kids) {
-    return h("a", {href: url, target: "_blank", rel: "noopener noreferrer", ...props, onclick: e => { if (toShell("open", {url})) e.preventDefault(); }}, ...kids);
+    return h("a", {href: url, target: "_blank", rel: "noopener noreferrer", ...props, onclick: e => { if (openURL(url)) e.preventDefault(); }}, ...kids);
   }
   let toastTimer;
   function toast(msg) { const n = document.getElementById("toast"); n.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { n.textContent = ""; }, 4500); }
 
   // ---------- netwerk ----------
   async function http(url, body, headers = {}, method) {
+    if (hasBridge()) {
+      const r = await native("request", {url, body: body ?? null, headers, method: method || (body == null ? "GET" : "POST")});
+      return {status: r?.status ?? 0, data: r?.data ?? null, headers: r?.headers || {}};
+    }
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
     try {
       const r = await fetch(url, {method: method || (body == null ? "GET" : "POST"), credentials: "omit", referrerPolicy: "no-referrer", signal: ctl.signal,
@@ -99,14 +131,22 @@
     selDay: L.ymd(new Date()), listSeg: "watchlist", listOpen: null, discSeg: "trending", discQuery: ""};
   const TABS = ["vandaag", "agenda", "ontdekken", "lijsten", "instellingen"];
   const NAV = [["vandaag", "today", "home"], ["agenda", "agenda", "calendar"], ["ontdekken", "discover", "compass"], ["lijsten", "lists", "list"], ["instellingen", "settings", "gear"]];
-  const bingr = TrackBingr.create({url: C.supabaseUrl, key: C.supabaseKey, http, store});
+  const makeBingr = () => TrackBingr.create({url: C.supabaseUrl, key: C.supabaseKey, http, store, onSession: sess => { if (faceID.enabled && hasBridge()) native("updateFaceID", {token: sess.refresh_token}).catch(() => {}); }});
+  const faceID = {enabled: false, available: false};
+  let bingr = makeBingr();
   const clientID = () => C.traktClientId || S.traktCfg?.id || "";
-  const redirectURI = () => shell ? "bingrtrack://oauth/trakt" : (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.origin + "/" : C.siteUrl);
+  const redirectURI = () => shell || hasBridge() ? "bingrtrack://oauth/trakt" : (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.origin + "/" : C.siteUrl);
   const sk = k => "track.v2." + S.scope + "." + k;
+  // kluis van de schil: sleutel is gebruiker.profiel (sessie) of gebruiker.qprofiel (wachtrij)
+  const vaultScope = k => { const [u, ...rest] = S.scope.split("."); return (u || "local") + "." + (k === "queue" ? "q" : "") + (rest.join("-") || "guest"); };
   const engine = TraktCore.createEngine({
     getClient: () => ({id: clientID(), secret: C.traktClientId ? "" : S.traktCfg?.secret || ""}),
     http, redirectURI: C.traktClientId ? redirectURI() : undefined,
-    store: {read: k => store.get(sk(k)), write: (k, v) => store.set(sk(k), v), clear: k => store.del(sk(k))}
+    store: {
+      read: k => hasBridge() ? native("readTraktSession", {scope: vaultScope(k)}) : store.get(sk(k)),
+      write: (k, v) => hasBridge() ? native("saveTraktSession", {scope: vaultScope(k), data: v}) : store.set(sk(k), v),
+      clear: k => hasBridge() ? native("clearTraktSession", {scope: vaultScope(k)}) : store.del(sk(k))
+    }
   });
   const data = TrackData.create({engine, clientID});
 
@@ -162,6 +202,7 @@
     if (status.changed?.length) { invalidate(); if (!document.querySelector(".sheet-back,.picker")) renderTab(); }
     const v = document.querySelector("[data-sync-value]"); if (v) v.textContent = syncValue();
     const tv = document.querySelector("[data-trakt-value]"); if (tv) tv.textContent = traktValue();
+    reportState();
   });
   function syncValue() {
     const s = engine.status();
@@ -204,20 +245,44 @@
     const node = h("span", {class: "pav pav" + pal, "aria-hidden": "true"}, a.emoji || avatarIcons[a.symbol] || (p.local ? initialOf(p) : p.kids ? "🙂" : initialOf(p)));
     const m = /^(?:kid|child)[_:-]?0*(\d{1,2})(?:\.png)?$/i.exec(String(a.symbol || a.image || a.id || "").split("/").pop());
     const n = Number(m?.[1]);
-    if (n >= 1 && n <= 16) { const img = h("img", {alt: ""}); img.addEventListener("load", () => node.replaceChildren(img)); img.src = "avatars/kid" + String(n).padStart(2, "0") + ".png"; }
+    const photo = photoCache.get(p.id);
+    if (photo) node.replaceChildren(h("img", {alt: "", src: photo}));
+    else if (n >= 1 && n <= 16) { const img = h("img", {alt: ""}); img.addEventListener("load", () => node.replaceChildren(img)); img.src = "avatars/kid" + String(n).padStart(2, "0") + ".png"; }
     return node;
   }
+  const photoCache = new Map();
+  async function loadPhoto(p) {
+    const user = bingr.userID, path = p.photo?.path;
+    if (!user || typeof path !== "string" || path.toLowerCase() !== (user + "/" + p.id + ".jpg").toLowerCase() || photoCache.has(p.id)) return;
+    photoCache.set(p.id, null);
+    const url = C.supabaseUrl.replace(/\/$/, "") + "/storage/v1/object/authenticated/avatars/" + path.split("/").map(encodeURIComponent).join("/");
+    const headers = {apikey: C.supabaseKey, Authorization: "Bearer " + bingr.session?.access_token};
+    try {
+      if (hasBridge()) {   // de schil geeft het plaatje terug als {jpeg: base64}
+        const r = await http(url, null, headers);
+        if (r.data?.jpeg && /^\/9j\/[a-z0-9+/=]+$/i.test(r.data.jpeg)) photoCache.set(p.id, "data:image/jpeg;base64," + r.data.jpeg);
+      } else {
+        const r = await fetch(url, {headers, credentials: "omit", referrerPolicy: "no-referrer"});
+        if (r.ok) {
+          const blob = await r.blob();
+          const data = await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(String(fr.result)); fr.readAsDataURL(blob); });
+          if (/^data:image\/jpeg;base64,/.test(data)) photoCache.set(p.id, data);
+        }
+      }
+    } catch { /* zonder foto verder */ }
+  }
   async function loadProfiles() {
-    if (!bingr.session) { S.profiles = null; return; }
-    try { S.profiles = await bingr.profiles(); S.profilesError = false; }
+    if (!bingr.session) { S.profiles = null; reportState(); return; }
+    try { S.profiles = await bingr.profiles(); S.profilesError = false; void Promise.all(S.profiles.map(loadPhoto)).then(reportState); }
     catch (e) { S.profilesError = true; if (e.message === "expired") { S.profiles = null; toast(t("sessionExpired")); } }
+    reportState();
   }
   const unlockedKey = id => "track.pin." + (bingr.userID || "") + "." + id;
   const isUnlocked = id => { try { return sessionStorage.getItem(unlockedKey(id)) === "1"; } catch { return false; } };
   const setUnlocked = id => { try { sessionStorage.setItem(unlockedKey(id), "1"); } catch { /* sessie-opslag niet beschikbaar */ } };
 
   async function activateProfile(p) {
-    engine.stop();
+    engine.stop(); S.switching = true; reportState();
     S.profile = p || localProfile();
     S.scope = p && bingr.userID ? bingr.userID + "." + p.id : "local";
     S.traktCfg = null; S.viaBingr = false;
@@ -235,7 +300,8 @@
       } catch { /* Bingr-gegevens niet bereikbaar: verder zonder */ }
     }
     if (engine.linked()) { engine.start(); }
-    renderChrome(); if (S.routed) renderTab();
+    S.switching = false;
+    renderChrome(); if (S.routed) renderTab(); reportState();
   }
   /** Profiel kiezen; vraagt de pincode als het profiel er een heeft. */
   async function chooseProfile(p, pickerClose) {
@@ -263,7 +329,7 @@
       entry += k; draw();
       if (entry.length < length) return;
       checking = true;
-      const ok = lock.pinHash ? await L.verifyPin(entry, lock.pinHash).catch(() => false) : entry === lock.pin;
+      const ok = lock.pinHash ? await (hasBridge() ? native("verifyPIN", {pin: entry, hash: lock.pinHash}) : L.verifyPin(entry, lock.pinHash)).catch(() => false) : entry === lock.pin;
       checking = false; entry = "";
       if (ok) { view.remove(); await onOK(); return; }
       failures++; if (failures >= 5) until = Date.now() + Math.min(3600, 30 * 2 ** (failures - 5)) * 1000;
@@ -305,7 +371,7 @@
     const close = () => { back.remove(); document.removeEventListener("keydown", onKey); anchor.focus(); };
     const onKey = e => { if (e.key === "Escape") close(); };
     const item = (label, run, cls = "") => h("button", {type: "button", role: "menuitem", class: "m-item " + cls, onclick: () => { close(); run(); }}, label);
-    const link = (label, url) => h("a", {role: "menuitem", class: "m-item", href: url, target: "_blank", rel: "noopener noreferrer", onclick: e => { if (toShell("open", {url})) e.preventDefault(); close(); }}, label);
+    const link = (label, url) => h("a", {role: "menuitem", class: "m-item", href: url, target: "_blank", rel: "noopener noreferrer", onclick: e => { if (openURL(url)) e.preventDefault(); close(); }}, label);
     const menu = h("div", {class: "menu", role: "menu", "aria-label": t("profileMenu")});
     menu.append(h("div", {class: "m-cur"}, profileAvatar(S.profile), h("div", null, h("b", null, S.profile.name), h("span", null, bingr.session ? "Bingr" : t("notConnected")))));
     const others = (S.profiles || []).filter(p => p.id !== S.profile.id);
@@ -326,12 +392,85 @@
     menu.querySelector("button,a")?.focus();
   }
   async function doLogout() {
-    await bingr.logout(); S.profiles = null; store.del("track.bingr.profile");
+    await bingr.logout(); S.profiles = null; store.del("track.bingr.profile"); photoCache.clear();
+    if (hasBridge() && faceID.enabled) { await native("disableFaceID").catch(() => {}); faceID.enabled = false; }
     try { Object.keys(sessionStorage).filter(k => k.startsWith("track.pin.")).forEach(k => sessionStorage.removeItem(k)); } catch { /* geen sessie-opslag */ }
     await activateProfile(null);
   }
 
+  // ---------- toestand voor de schil ----------
+  const shellProfile = p => {
+    const a = typeof p.avatar === "object" && p.avatar ? p.avatar : {symbol: p.avatar};
+    const m = /^(?:kid|child)[_:-]?0*(\d{1,2})(?:\.png)?$/i.exec(String(a.symbol || a.image || a.id || "").split("/").pop());
+    const n = Number(m?.[1]);
+    const o = {id: String(p.id), name: p.name, emoji: a.emoji || avatarIcons[a.symbol] || "", color: Number.isInteger(a.colorIndex) ? a.colorIndex : 0, kids: Boolean(p.kids), locked: false};
+    if (n >= 1 && n <= 16) o.image = "avatars/kid" + String(n).padStart(2, "0") + ".png";
+    if (photoCache.get(p.id)) o.photo = photoCache.get(p.id);
+    return o;
+  };
+  const canLinkTrakt = () => Boolean(C.traktClientId || (S.traktCfg?.id && S.traktCfg.secret));
+  function traktState() {
+    if (S.switching) return "loading";
+    const st = engine.status();
+    if (st.linked) return st.needsRelink ? "relink" : S.viaBingr ? "bingr" : "linked";
+    return canLinkTrakt() ? "unlinked" : "unavailable";
+  }
+  let stateTimer;
+  /** Meldt de toestand aan de schil (alleen in schil-modus): profiel, profielen, Trakt, synchronisatie. */
+  function reportState() {
+    if (!shell) return;
+    clearTimeout(stateTimer);
+    stateTimer = setTimeout(() => {
+      const gated = Boolean(layer.querySelector(".picker")), st = engine.status();
+      const msg = {signedIn: Boolean(bingr.session), account: bingr.session?.user?.email || "", profile: !gated && S.profile ? shellProfile(S.profile) : null,
+        profiles: (S.profiles || []).slice(0, 20).map(shellProfile), trakt: {status: traktState(), username: "", canLink: canLinkTrakt()},
+        sync: {lastSync: st.lastSync || 0, pending: st.pending || 0, error: st.lastError || ""}};
+      if (faceID.available) msg.faceID = {enabled: faceID.enabled};
+      toShell("state", msg);
+    }, 40);
+  }
+  new MutationObserver(reportState).observe(layer, {childList: true});
+  /** Opdrachten van de schil: window.shellCommand({cmd, ...}). */
+  window.shellCommand = async c => {
+    try {
+      switch (c?.cmd) {
+        case "state": reportState(); break;
+        case "switchProfile": { const p = (S.profiles || []).find(x => x.id === c.id); if (p) await chooseProfile(p); break; }
+        case "chooseProfile": await openPicker(); break;
+        case "logout": await doLogout(); break;
+        case "traktLink": if (C.traktClientId) await startOAuth(); else openTrakt(); break;
+        case "traktUnlink": await engine.unlink(); engine.stop(); S.viaBingr = false; invalidate(); renderTab(); reportState(); break;
+        case "sync": if (engine.linked()) { await engine.flush(); await engine.pull(true); invalidate(); renderTab(); } reportState(); break;
+        case "faceID":
+          if (!faceID.available) break;
+          if (c.enable === false) { await native("disableFaceID"); faceID.enabled = false; }
+          else if (bingr.session) faceID.enabled = Boolean(await native("enableFaceID", {token: bingr.session.refresh_token}));
+          reportState(); break;
+        default: break;
+      }
+    } catch { toast(t("loadFailed")); }
+  };
+
   // ---------- Bingr-account ----------
+  /** Inlogformulier; `done` wordt aangeroepen na een geslaagde login (profielen zijn dan geladen). */
+  function loginForm(done) {
+    const email = h("input", {type: "email", autocomplete: "username", required: true, inputmode: "email"});
+    const pass = h("input", {type: "password", autocomplete: "current-password", required: true});
+    const err = h("p", {class: "err", role: "alert"});
+    const submit = h("button", {type: "submit", class: "btn"}, t("logIn"));
+    const form = h("form", {class: "stack", novalidate: true}, h("label", null, t("email"), email), h("label", null, t("password"), pass), err, submit);
+    form.addEventListener("submit", async e => {
+      e.preventDefault(); err.textContent = ""; if (!email.value || !pass.value) return;
+      submit.disabled = true;
+      try { await bingr.login(email.value, pass.value); pass.value = ""; await loadProfiles(); await done(); }
+      catch (x) { err.textContent = x.message === "bad_login" ? t("badLogin") : t("loadFailed"); } finally { submit.disabled = false; }
+    });
+    return form;
+  }
+  async function afterLogin() {
+    const saved = store.get("track.bingr.profile"); const p = S.profiles?.find(x => x.id === saved) || S.profiles?.[0];
+    if (S.profiles?.length > 1) await openPicker(); else if (p) await chooseProfile(p); else await activateProfile(null);
+  }
   function openAccount() {
     openSheet(t("account"), (box, close) => {
       if (bingr.session) {
@@ -339,30 +478,25 @@
           h("button", {type: "button", class: "btn ghost", onclick: async () => { close(); await doLogout(); }}, t("logOut")));
         return;
       }
-      const email = h("input", {type: "email", autocomplete: "username", required: true, inputmode: "email"});
-      const pass = h("input", {type: "password", autocomplete: "current-password", required: true});
-      const err = h("p", {class: "err", role: "alert"});
-      const submit = h("button", {type: "submit", class: "btn"}, t("logIn"));
-      const form = h("form", {class: "stack", novalidate: true}, h("label", null, t("email"), email), h("label", null, t("password"), pass), err, submit);
-      form.addEventListener("submit", async e => {
-        e.preventDefault(); err.textContent = ""; if (!email.value || !pass.value) return;
-        submit.disabled = true;
-        try {
-          await bingr.login(email.value, pass.value); pass.value = "";
-          await loadProfiles(); close();
-          const saved = store.get("track.bingr.profile"); const p = S.profiles?.find(x => x.id === saved) || S.profiles?.[0];
-          if (S.profiles?.length > 1) openPicker(); else if (p) await chooseProfile(p); else await activateProfile(null);
-        } catch (x) { err.textContent = x.message === "bad_login" ? t("badLogin") : t("loadFailed"); } finally { submit.disabled = false; }
-      });
-      box.append(sheetHead(t("login"), close), h("p", null, t("loginHelp")), form);
+      box.append(sheetHead(t("login"), close), h("p", null, t("loginHelp")), loginForm(async () => { close(); await afterLogin(); }));
     });
+  }
+  /** Schil zonder Bingr-sessie: eerst inloggen (of doorgaan zonder account). De schil verbergt dan zijn tabbalk. */
+  function showLoginGate() {
+    const view = h("div", {class: "picker", role: "dialog", "aria-modal": "true", "aria-label": t("login")});
+    const wrap = h("div", {class: "pin", style: undefined}, h("h2", null, t("login")), h("p", {class: "facts"}, t("loginHelp")),
+      loginForm(async () => { view.remove(); await afterLogin(); }),
+      h("button", {type: "button", class: "chip", onclick: () => { view.remove(); reportState(); }}, t("continueGuest")));
+    wrap.style.maxWidth = "340px"; wrap.style.textAlign = "left";
+    view.append(wrap); layer.append(view);
   }
 
   // ---------- Trakt koppelen ----------
   async function startOAuth() {
-    const p = await L.pkce(), redirect = redirectURI();
+    const p = hasBridge() ? await native("pkce") : await L.pkce(), redirect = redirectURI();
     store.set("track.oauth", JSON.stringify({verifier: p.verifier, state: p.state, scope: S.scope, redirect, ts: Date.now()}));
     const url = L.authorizeURL(C.traktClientId, redirect, p);
+    if (hasBridge()) { await native("open", {url}); return; }
     if (!toShell("oauth", {url, redirect})) location.assign(url);
   }
   async function completeOAuth(raw) {
@@ -380,7 +514,8 @@
     } catch { toast(t("oauthFailed")); }
     return true;
   }
-  window.bingrTrackOAuth = async raw => { const done = await completeOAuth(String(raw)); if (done) { location.hash = "#instellingen"; renderTab(); } return done; };
+  window.bingrTrackOAuth = async raw => { const done = await completeOAuth(String(raw)); if (done) { if (!shell) location.hash = "#instellingen"; renderTab(); reportState(); } return done; };
+  window.oauth = window.bingrTrackOAuth;   // naam uit de brug van de schillen
 
   async function startDevice(box, close) {
     const cfg = S.traktCfg; if (!cfg?.id || !cfg.secret) return;
@@ -755,8 +890,19 @@
 
   // ---------- starten ----------
   async function boot() {
-    applyLang(); renderChrome();
+    applyLang();
+    if (hasBridge()) {   // de schil kent de Bingr-configuratie, het Trakt-client-ID en Face ID
+      try {
+        const c = await native("config");
+        if (/^https:\/\/[a-z0-9.-]+$/i.test(c?.url || "") && c.key) { C.supabaseUrl = c.url; C.supabaseKey = c.key; }
+        if (c?.trakt) C.traktClientId = String(c.trakt);
+        faceID.available = Boolean(c?.faceID); faceID.enabled = Boolean(c?.faceIDEnabled);
+        bingr = makeBingr();
+      } catch { /* zonder schil-configuratie: standaardwaarden */ }
+    }
+    renderChrome();
     S.tab = TABS.includes((location.hash || "").slice(1)) ? location.hash.slice(1) : "vandaag";
+    if (!bingr.session && faceID.enabled && hasBridge()) { try { const tok = await native("readFaceID"); if (tok) await bingr.restore(tok); } catch { /* geen Face ID */ } }
     await loadProfiles();
     let start = null;
     if (S.profiles) {
@@ -767,9 +913,11 @@
     }
     await activateProfile(start);
     const returned = location.search.includes("state=") ? await completeOAuth(location.href) : false;
-    if (returned) history.replaceState(null, "", location.pathname + (shell ? "?shell=" + shell : "") + "#instellingen");
+    if (returned) history.replaceState(null, "", location.pathname + (shell ? "?shell=" + shell : "") + (shell ? "" : "#instellingen"));
     route(true);
     if (S.profiles && !start && store.get("track.bingr.profile")) void openPicker();
+    else if (shell && !bingr.session) showLoginGate();
+    reportState();
   }
   boot();
 })();

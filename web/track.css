@@ -255,3 +255,7 @@ html[data-shell] .page{margin-left:0;margin-right:auto;padding-bottom:calc(var(-
 @media (min-width:900px){html[data-shell] .page{margin:0 auto}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:359px){.page{padding-left:14px;padding-right:14px}.shelf-row,.chips{margin:0 -14px;padding:0 14px}.day b{font-size:16px}}
+
+/* schil-modus: de schil tekent de profielknop zelf; de web houdt de plek vrij (maten via CSS-variabelen van de schil) */
+html[data-shell] .profile-btn{visibility:hidden;pointer-events:none}
+html[data-shell] .head-r{min-width:var(--shell-profile-w,64px);justify-content:flex-end}

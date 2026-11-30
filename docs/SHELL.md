@@ -1,60 +1,63 @@
 # Schil-contract: web ↔ iOS/Android
 
-De webapp (`web/`, live op https://track.bingr.online/) is de app. De iOS- en Android-apps zijn native schillen die hem laden en
-alleen de tabbalk, het inloggen via de browser en een paar systeemacties erbij doen.
+De webapp (`web/`, live op https://track.bingr.online/) is de app. De iOS- en Android-apps zijn native schillen die hem laden (iOS: uit de
+bundel, Android: de WebView laadt https://track.bingr.online/) en de tabbalk, het profielknopje en Instellingen native tekenen.
+Dit document beschrijft wat de web doet en verwacht; de schil-kant staat in README.md (iOS-schil, Android-schil).
 
-## Laden
+## Laden en indeling
 
-`https://track.bingr.online/?shell=ios` resp. `?shell=android`. De parameter zet `html[data-shell]`; daarmee verbergt de web zijn eigen
-onderbalk en zijbalk (ook op iPad ≥ 900 px) en laat onderaan ruimte vrij: CSS-variabele `--shell-tabbar-h` (standaard **110px** iOS,
-**96px** Android). De schil tekent de tabbalk zelf (vijf tabs: Vandaag, Agenda, Ontdekken, Lijsten, Instellingen; geen Profiel).
+`?shell=ios` resp. `?shell=android` zet `html[data-shell]`. In die modus:
 
-Optionele parameter `&nativemenu=1`: de web toont zijn eigen profielmenu dan **niet**; de schil toont het (zie Profielwissel). Zonder
-deze parameter tekent de web het menu zelf en meldt de klik alleen.
-
-Instellen vanuit de schil, na het laden (JavaScript): `BingrTrack.setInsets({top, bottom, tabbar})` in CSS-pixels. `top` is de
-bovenste veilige zone (status bar; web gebruikt `max(20px, top + 5px)` boven de kop), `bottom` de onderste, `tabbar` de hoogte van de
-native tabbalk (zet `--shell-tabbar-h`). Op iOS werkt `env(safe-area-inset-*)` al vanzelf; op Android (edge-to-edge) geeft de schil de waarden door.
+- verbergt de web zijn eigen onderbalk en zijbalk (ook op iPad ≥ 900 px) en laat onderaan ruimte vrij: `--shell-tabbar-h` (standaard **110px** iOS,
+  **96px** Android; de schil mag hem zetten);
+- tekent de schil de profielknop (30 px avatar + chevron, 34 px hoog, `aria-label` "Profielmenu") over de kop heen. De web houdt die plek vrij
+  (`--shell-profile-w`, standaard 64px) en toont zijn eigen knop dan onzichtbaar. Buiten de schil is de knop gewoon zichtbaar en opent de web
+  het profielmenu (andere profielen, Profiel wisselen, Profielen beheren, Instellingen, Account, Support, Uitloggen);
+- bovenste veilige zone: `max(20px, env(safe-area-inset-top) + 5px)` boven de kop. Zet de schil andere waarden, dan kan dat met
+  `BingrTrack.setInsets({top, bottom, tabbar})` (CSS-pixels; `top`/`bottom` zetten `--safe-top`/`--safe-bottom`, `tabbar` zet `--shell-tabbar-h`).
 
 ## Routes (tabs)
 
-Hash-routes: `#vandaag`, `#agenda`, `#ontdekken`, `#lijsten`, `#instellingen`.
+Hash-routes: `#vandaag`, `#agenda`, `#ontdekken`, `#lijsten`, `#instellingen` (de schil tekent Instellingen zelf; de web heeft de pagina
+alleen voor gebruik in de browser).
 
-- Schil → web: zet `location.hash` (of roep `BingrTrack.setTab("agenda")` aan). De web rendert dan die tab.
-- Web → schil: bij elke tabwissel (ook bij de eerste weergave en bij wisselen met de web-eigen navigatie) meldt de web de actieve tab:
-  - iOS: `window.webkit.messageHandlers.bingr.postMessage({type:"tab", id:"agenda"})`
-  - Android: `window.BingrAndroid.onTab("agenda")`
-  Alleen als het kanaal bestaat; anders gebeurt er niets.
+- Schil → web: `location.hash = "#agenda"` (of `BingrTrack.setTab("agenda")`).
+- Web → schil, bij elke tabwissel en bij de eerste weergave: `{type:"tab", id}`.
 
-## Profielwissel
+## Berichten van de web naar de schil
 
-Rechtsboven in elke kop staat de knop `aria-label="Profielmenu"` (34 px hoog, 30 px avatarcirkel met initiaal + chevron).
+- iOS: `window.webkit.messageHandlers.bingr.postMessage(object)`.
+- Android: `window.BingrAndroid.postMessage(json)`; zonder die functie de losse varianten `onTab(id)`, `onProfileMenu()`, `onState(json)`, `onOpen(url)`.
 
-- Klik meldt `{type:"profileMenu"}` (iOS) resp. `BingrAndroid.onProfileMenu()`.
-- De web toont daarna zijn eigen menu (Andere profielen, Profiel wisselen, Profielen beheren, Instellingen, Account, Support,
-  Uitloggen), tenzij `nativemenu=1` is gezet.
-- De Bingr-sessie en het gekozen profiel staan in `localStorage` van de webview (blijft staan tussen starts). Bewaar de webview-opslag dus
-  persistent (iOS: standaard `WKWebsiteDataStore`; Android: DOM-storage aan).
+Berichten: `{type:"tab", id}`, `{type:"profileMenu"}` (alleen buiten de schil-knop om, bv. toetsenbord), `{type:"open", url}` en
+`{type:"state", signedIn, account, profile, profiles, trakt, faceID?, sync}`:
 
-## Externe links
+- `profile`: het actieve profiel of `null` zolang de web inlogt, "Wie kijkt er?" of de pincode toont (dan verbergt de schil tabbalk en knop).
+  Elk profiel: `{id, name, emoji, color (0-9), image ('avatars/kidNN.png'), photo ('data:image/jpeg;base64,…'), kids, locked}`.
+- `trakt`: `{status: 'loading'|'unlinked'|'linked'|'relink'|'bingr'|'unavailable', username, canLink}`.
+- `sync`: `{lastSync (ms), pending, error}`; `faceID: {enabled}` alleen als de schil Face ID heeft.
+- Verstuurd bij het opstarten, na elke wijziging (profiel, Trakt, synchronisatie, inlogscherm open/dicht) en als antwoord op `shellCommand({cmd:"state"})`.
 
-Links naar andere sites (Bingr, Support, lrvdlinden.app, trakt.tv/activate) hebben `target="_blank"`. Daarnaast meldt de web ze vóór het
-openen: iOS `{type:"open", url}`, Android `BingrAndroid.onOpen(url)`. Opent de schil de URL (in de systeembrowser), dan blijft de webview
-staan; reageert de schil niet, dan opent de link gewoon als nieuw venster. Beperk de webview tot `https://track.bingr.online`,
-`https://api.trakt.tv`, `https://*.supabase.co` en `https://image.tmdb.org`.
+## Opdrachten van de schil naar de web
+
+`window.shellCommand({cmd, …})`: `state`, `switchProfile` (`id`; vraagt zo nodig de pincode), `chooseProfile` ("Wie kijkt er?"), `logout`,
+`traktLink`, `traktUnlink`, `sync`, `faceID` (`enable`: false zet het uit).
+
+Zonder Bingr-sessie toont de web in de schil eerst een inlogscherm met "Doorgaan zonder account" (dan werkt Track met voorbeeldgegevens of
+met alleen Trakt).
+
+## Brug voor netwerk, PKCE, pincode en kluis
+
+Bestaat `native(action, data)` (iOS: `messageHandlers.track`, Android: `window.TrackNative.send(json)`, antwoord via `window.reply(id,{value|error})`),
+dan gebruikt de web die voor: `config` (Bingr-URL, publishable key, Trakt-client-ID, Face ID), `request` (alle verzoeken naar Bingr en api.trakt.tv),
+`pkce`, `verifyPIN`, `open`, `read/save/clearTraktSession` (Trakt-sessie en -wachtrij in de kluis; scope `gebruiker.profiel`, wachtrij `gebruiker.qprofiel`) en
+`readFaceID`/`enableFaceID`/`updateFaceID`/`disableFaceID`. Zonder brug (gewone browser) doet de web alles zelf: fetch, WebCrypto en `localStorage`.
 
 ## Trakt koppelen (OAuth met PKCE)
 
-- Browser (zonder schil): redirect-URI `https://track.bingr.online/`; de web leidt zelf door naar trakt.tv en verwerkt `?code=&state=` bij terugkeer.
-- Schil: redirect-URI `bingrtrack://oauth/trakt`. De web meldt `{type:"oauth", url, redirect}` (iOS) resp. `BingrAndroid.onOAuth(url)`.
-  De schil opent `url` in een browsersessie (iOS: `ASWebAuthenticationSession` met callback-scheme `bingrtrack`; Android: Custom Tab),
-  vangt de redirect `bingrtrack://oauth/trakt?code=…&state=…` op en roept in de webview aan:
-  `window.bingrTrackOAuth("bingrtrack://oauth/trakt?code=…&state=…")` (geeft een Promise<boolean>). De web controleert `state`, wisselt de
-  code met de PKCE-verifier in en toont Instellingen.
-- Geen kanaal van de schil? Dan navigeert de web zelf naar trakt.tv (dan moet de schil de redirect-scheme anders afhandelen).
-- Beide redirect-URI's moeten bij de Trakt-app staan. Het client-ID komt uit `config.js` (`TRACK_TRAKT_CLIENT_ID`, publiek).
-  Zonder client-ID gebruikt de app voorbeeldgegevens en toont een koppelinstructie; met een Bingr-login koppelt hij via een apparaatcode.
-
-## Wat de schil níét hoeft te doen
-
-Geen eigen netwerk, geen eigen tokenopslag, geen configuratie: de web praat zelf met Supabase (Bingr) en api.trakt.tv.
+- Browser: redirect-URI `https://track.bingr.online/`; de web leidt zelf door naar trakt.tv en verwerkt `?code=&state=` bij terugkeer.
+- Schil: redirect-URI `bingrtrack://oauth/trakt`. De web vraagt `pkce`, slaat verifier en state op en vraagt `open` met de autorisatie-URL.
+  De schil opent die in een browsersessie (`ASWebAuthenticationSession` / Custom Tab) en geeft de terugkeer-URL door met
+  `window.oauth(url)` (alias van `window.bingrTrackOAuth(url)`, geeft een Promise<boolean>). De web controleert `state`, wisselt de code in met de verifier en meldt de nieuwe state.
+- Beide redirect-URI's moeten bij de Trakt-app staan. Het client-ID komt uit `config.js` (`TRACK_TRAKT_CLIENT_ID`, publiek) of uit de schil-`config`.
+  Zonder client-ID en zonder Bingr-koppeling toont de app voorbeeldgegevens en een instructie; met een Bingr-login koppelt hij via een apparaatcode.

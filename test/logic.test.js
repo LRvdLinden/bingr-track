@@ -67,3 +67,11 @@ test("voorbeeldagenda: vandaag vier afleveringen, elke week gevuld", () => {
   assert.equal(rows.length, 4);
   assert.ok(D.demoCalendar(L.addDays(L.startOfWeek(today), 14), 7).length >= 8);
 });
+
+test("config.js: versie en build gelijk aan TrackVersion.xcconfig", () => {
+  const fs = require("node:fs"), path = require("node:path");
+  const x = Object.fromEntries(fs.readFileSync(path.join(__dirname, "../TrackVersion.xcconfig"), "utf8").split("\n").map(l => l.match(/^\s*(\w+)\s*=\s*(\S+)/)).filter(Boolean).map(m => [m[1], m[2]]));
+  const cfg = fs.readFileSync(path.join(__dirname, "../web/config.js"), "utf8");
+  assert.ok(cfg.includes('version: "' + x.TRACK_VERSION + '"'), "version in web/config.js");
+  assert.ok(cfg.includes('build: "' + x.TRACK_BUILD + '"'), "build in web/config.js: ophogen samen met TrackVersion.xcconfig");
+});

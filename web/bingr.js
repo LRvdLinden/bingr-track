@@ -4,13 +4,13 @@
  * Alleen de bestaande Bingr-routes (login, device-auth, title-meta); de sessie staat in de opslag van de browser of schil.
  */
 (function (root) {
-  function create({url, key, http, store}) {
+  function create({url, key, http, store, onSession}) {
     const base = (url || "").replace(/\/$/, "");
     const ok = () => /^https:\/\/[a-z0-9.-]+$/i.test(base) && Boolean(key);
     let session = null;
     let refreshing = null;
     try { const raw = store.get("track.bingr.session"); const v = raw && JSON.parse(raw); if (v?.access_token && v?.refresh_token) session = v; } catch { /* leeg */ }
-    const save = () => { try { session ? store.set("track.bingr.session", JSON.stringify({access_token: session.access_token, refresh_token: session.refresh_token, user: {id: session.user?.id}})) : store.del("track.bingr.session"); } catch { /* geen opslag */ } };
+    const save = () => { try { if (session && onSession) onSession(session);  session ? store.set("track.bingr.session", JSON.stringify({access_token: session.access_token, refresh_token: session.refresh_token, user: {id: session.user?.id, email: session.user?.email}})) : store.del("track.bingr.session"); } catch { /* geen opslag */ } };
 
     function fail(r, fallback) {
       const code = r.data?.error_code ?? r.data?.code ?? r.data?.error;
@@ -40,6 +40,13 @@
       if (r.status < 200 || r.status >= 300 || !r.data?.access_token || !r.data?.refresh_token) throw fail(r, "bad_login");
       session = r.data; save();
       return session;
+    }
+    /** Sessie herstellen met een bewaard refresh-token (Face ID in de iOS-schil). */
+    async function restore(refreshToken) {
+      if (!ok() || !refreshToken) return false;
+      const r = await http(base + "/auth/v1/token?grant_type=refresh_token", {refresh_token: refreshToken}, {apikey: key}, "POST").catch(() => null);
+      if (!r || r.status !== 200 || !r.data?.access_token) return false;
+      session = r.data; save(); return true;
     }
     async function logout() {
       try { if (session) await call("/auth/v1/logout?scope=local", {}, true); } catch { /* lokaal uitloggen lukt altijd */ }
@@ -74,7 +81,7 @@
       if (Number.isSafeInteger(tmdb) && tmdb > 0) q.set("id", String(tmdb));
       try { const r = await http(base + "/functions/v1/title-meta?" + q, null, {apikey: key}, "GET"); return r.status === 200 ? r.data : null; } catch { return null; }
     }
-    return {ok, login, logout, profiles, profileLock, traktConfig, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
+    return {ok, login, restore, logout, profiles, profileLock, traktConfig, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
   }
   const api = {create};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackBingr = api;
