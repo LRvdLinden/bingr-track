@@ -50,6 +50,3 @@ targets:
         BingrURL: $(BINGR_SUPABASE_URL)
         BingrPublishableKey: $(BINGR_SUPABASE_PUBLISHABLE_KEY)
         TraktClientID: $(TRACK_TRAKT_CLIENT_ID)
-        CFBundleURLTypes:
-          - CFBundleURLName: nl.lrvdlinden.bingrtrack.oauth
-            CFBundleURLSchemes: [bingrtrack]

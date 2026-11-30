@@ -22,7 +22,7 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.net.ssl.HttpsURLConnection;
 
 /**
- * De bestaande Track-brug (window.TrackNative) voor de webapp: netwerkverzoeken naar Bingr en Trakt, PKCE,
+ * De bestaande Track-brug (window.TrackNative) voor de webapp: netwerkverzoeken naar Bingr en Trakt,
  * pincontrole en de Trakt-kluis (Android Keystore). Alleen bereikbaar vanaf de vertrouwde pagina
  * (https://track.bingr.online); de aanroeper bepaalt dat via {@link Trust}.
  */
@@ -30,7 +30,7 @@ final class TrackBridge {
     interface Trust { boolean ok(); }
 
     private static final String[] OPEN_HOSTS = {
-        "bingr.online", "track.bingr.online", "support.bingr.online", "trakt.tv", "auth.trakt.tv", "www.imdb.com", "www.themoviedb.org"
+        "bingr.online", "track.bingr.online", "support.bingr.online", "www.imdb.com", "www.themoviedb.org"
     };
 
     private final Activity activity;
@@ -79,15 +79,6 @@ final class TrackBridge {
                 return true;
             }
             case "verifyPIN": return verifyPin(message.getString("pin"), message.getJSONObject("hash"));
-            case "pkce": {
-                SecureRandom random = new SecureRandom();
-                byte[] bytes = new byte[32];
-                random.nextBytes(bytes);
-                String verifier = base64URL(bytes);
-                random.nextBytes(bytes);
-                String challenge = base64URL(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-                return new JSONObject().put("verifier", verifier).put("state", base64URL(bytes)).put("challenge", challenge);
-            }
             case "readTraktSession":
             case "saveTraktSession":
             case "clearTraktSession": return TraktSessionVault.handle(activity, message);
@@ -96,7 +87,7 @@ final class TrackBridge {
         }
     }
 
-    /** Opent een https-adres in een Custom Tab (Trakt-inlog); zonder geschikte browser een melding. */
+    /** Opent een https-adres in een Custom Tab (links naar bingr.online, IMDb en TMDB); zonder geschikte browser een melding. */
     static void openInCustomTab(Activity activity, Uri uri) {
         try {
             new CustomTabsIntent.Builder().build().launchUrl(activity, uri);

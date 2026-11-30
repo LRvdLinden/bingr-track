@@ -24,13 +24,10 @@
     <string name="status_connected">Ligado</string>
     <string name="status_signed_out">Sem sessão iniciada</string>
     <string name="trakt_checking">A verificar…</string>
-    <string name="trakt_link">Associar</string>
+    <string name="trakt_not_linked">Não associado, associe no Bingr</string>
     <string name="trakt_unavailable">Indisponível</string>
     <string name="trakt_linked">Associado</string>
-    <string name="trakt_relink">Associar novamente</string>
     <string name="trakt_via_bingr">Associado através do Bingr</string>
-    <string name="unlink_title">Desassociar o Trakt?</string>
-    <string name="unlink">Desassociar</string>
     <string name="sync_never">Ainda não</string>
     <string name="sync_just_now">Agora mesmo</string>
     <string name="sync_pending">Em espera: %d</string>

@@ -3,12 +3,11 @@ import SwiftUI
 private enum SettingsRoute: Hashable { case account }
 
 /// Native tab Instellingen: Bingr-account, Trakt, Face ID, Synchronisatie, Meer apps van de ontwikkelaar, Support en Versie.
-/// De gegevens komen uit de webapp (`ShellModel.state`); koppelen, ontkoppelen en Face ID lopen via opdrachten naar de webapp.
+/// De gegevens komen uit de webapp (`ShellModel.state`); Face ID loopt via opdrachten naar de webapp.
 struct SettingsView: View {
     @EnvironmentObject private var shell: ShellModel
     @Environment(\.openURL) private var openURL
     @State private var path: [SettingsRoute] = []
-    @State private var confirmUnlink = false
 
     private let surface = Color(hex: 0x161617)
     private let muted = Color(hex: 0x8d8d94)
@@ -67,10 +66,6 @@ struct SettingsView: View {
             shell.openAccount = false
             if path.isEmpty { path = [.account] }
         }
-        .confirmationDialog("Trakt ontkoppelen?", isPresented: $confirmUnlink, titleVisibility: .visible) {
-            Button("Ontkoppelen", role: .destructive) { shell.command("traktUnlink") }
-            Button("Annuleren", role: .cancel) {}
-        }
     }
 
     private var header: some View {
@@ -96,49 +91,23 @@ struct SettingsView: View {
 
     // MARK: Trakt
 
+    /// Alleen de status: koppelen en ontkoppelen van Trakt gebeurt in Bingr, niet in Track.
     private var traktRow: some View {
-        Button {
-            switch state.traktStatus {
-            case .linked: confirmUnlink = true
-            case .relink, .unlinked: if state.traktStatus == .relink || state.traktCanLink { shell.command("traktLink") }
-            default: break
-            }
-        } label: {
-            HStack {
-                Text("Trakt").foregroundStyle(.white)
-                Spacer()
-                Text(traktValue).foregroundStyle(traktActionable ? Color(hex: 0xFF2A35) : muted).multilineTextAlignment(.trailing)
-            }
+        HStack {
+            Text("Trakt").foregroundStyle(.white)
+            Spacer()
+            Text(traktValue).foregroundStyle(muted).multilineTextAlignment(.trailing)
         }
-        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityHint(Text(traktHint))
-    }
-
-    private var traktActionable: Bool {
-        switch state.traktStatus {
-        case .linked, .relink: return true
-        case .unlinked: return state.traktCanLink
-        default: return false
-        }
     }
 
     private var traktValue: LocalizedStringKey {
         switch state.traktStatus {
         case .loading: return "Controleren…"
-        case .unlinked: return state.traktCanLink ? "Koppelen" : "Niet beschikbaar"
         case .linked: return "Gekoppeld"
-        case .relink: return "Opnieuw koppelen"
         case .bingr: return "Via Bingr gekoppeld"
+        case .unlinked, .relink: return "Niet gekoppeld, koppel in Bingr"
         case .unavailable: return "Niet beschikbaar"
-        }
-    }
-
-    private var traktHint: LocalizedStringKey {
-        switch state.traktStatus {
-        case .linked: return "Tik om Trakt te ontkoppelen"
-        case .relink, .unlinked: return "Tik om Trakt te koppelen"
-        default: return ""
         }
     }
 

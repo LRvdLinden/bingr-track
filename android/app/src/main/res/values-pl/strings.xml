@@ -24,13 +24,10 @@
     <string name="status_connected">Połączono</string>
     <string name="status_signed_out">Nie zalogowano</string>
     <string name="trakt_checking">Sprawdzanie…</string>
-    <string name="trakt_link">Połącz</string>
+    <string name="trakt_not_linked">Niepołączono, połącz w Bingr</string>
     <string name="trakt_unavailable">Niedostępne</string>
     <string name="trakt_linked">Połączono</string>
-    <string name="trakt_relink">Połącz ponownie</string>
     <string name="trakt_via_bingr">Połączono przez Bingr</string>
-    <string name="unlink_title">Rozłączyć Trakt?</string>
-    <string name="unlink">Rozłącz</string>
     <string name="sync_never">Jeszcze nie</string>
     <string name="sync_just_now">Przed chwilą</string>
     <string name="sync_pending">Oczekuje: %d</string>

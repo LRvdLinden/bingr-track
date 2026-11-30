@@ -1,6 +1,5 @@
 package nl.lrvdlinden.bingrtrack
 
-import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -30,7 +29,6 @@ class MainActivity : ComponentActivity() {
         ReviewGate.noteFirstUse(this)
 
         host = WebHost(this)
-        WebHost.oauthUrl(intent)?.let { host.oauth(it) }
         host.load()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -50,12 +48,6 @@ class MainActivity : ComponentActivity() {
             askReview = { ReviewGate.tryAsk(this) }
         )
         setContent { TrackTheme { TrackApp(host, resumed, env) } }
-    }
-
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        WebHost.oauthUrl(intent)?.let { host.oauth(it) }
     }
 
     override fun onResume() {

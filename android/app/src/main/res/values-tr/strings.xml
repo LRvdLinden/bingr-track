@@ -24,13 +24,10 @@
     <string name="status_connected">Bağlı</string>
     <string name="status_signed_out">Giriş yapılmadı</string>
     <string name="trakt_checking">Kontrol ediliyor…</string>
-    <string name="trakt_link">Bağla</string>
+    <string name="trakt_not_linked">Bağlı değil, Bingr’de bağlayın</string>
     <string name="trakt_unavailable">Kullanılamıyor</string>
     <string name="trakt_linked">Bağlandı</string>
-    <string name="trakt_relink">Yeniden bağla</string>
     <string name="trakt_via_bingr">Bingr üzerinden bağlı</string>
-    <string name="unlink_title">Trakt bağlantısı kaldırılsın mı?</string>
-    <string name="unlink">Bağlantıyı kaldır</string>
     <string name="sync_never">Henüz değil</string>
     <string name="sync_just_now">Az önce</string>
     <string name="sync_pending">Bekleyen: %d</string>
