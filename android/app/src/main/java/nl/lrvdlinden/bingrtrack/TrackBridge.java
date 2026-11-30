@@ -30,7 +30,7 @@ final class TrackBridge {
     interface Trust { boolean ok(); }
 
     private static final String[] OPEN_HOSTS = {
-        "bingr.online", "track.bingr.online", "support.bingr.online", "trakt.tv", "www.imdb.com", "www.themoviedb.org"
+        "bingr.online", "track.bingr.online", "support.bingr.online", "trakt.tv", "auth.trakt.tv", "www.imdb.com", "www.themoviedb.org"
     };
 
     private final Activity activity;
@@ -126,10 +126,11 @@ final class TrackBridge {
     private JSONObject request(JSONObject message) throws Exception {
         URL url = new URL(message.getString("url"));
         String bingrHost = Uri.parse(activity.getString(R.string.bingr_url)).getHost();
-        if (!"https".equals(url.getProtocol()) || !("api.trakt.tv".equals(url.getHost()) || url.getHost().equals(bingrHost)))
+        if (!"https".equals(url.getProtocol()) || !("api.trakt.tv".equals(url.getHost()) || "auth.trakt.tv".equals(url.getHost()) || url.getHost().equals(bingrHost)))
             throw new IllegalArgumentException();
         String method = message.getString("method");
         boolean stopCheckin = "DELETE".equals(method) && "api.trakt.tv".equals(url.getHost()) && "/checkin".equals(url.getPath());
+        if ("auth.trakt.tv".equals(url.getHost()) && !"POST".equals(method)) throw new IllegalArgumentException();
         if (!"GET".equals(method) && !"POST".equals(method) && !stopCheckin) throw new IllegalArgumentException();
         boolean isAvatar = url.getHost().equals(bingrHost) && "GET".equals(method)
             && url.getPath().startsWith("/storage/v1/object/authenticated/avatars/") && url.getPath().endsWith(".jpg");
@@ -173,7 +174,11 @@ final class TrackBridge {
                     }
                 }
             }
-            return new JSONObject().put("status", status).put("data", data);
+            // Alleen Retry-After gaat terug naar de web (rate limits van Trakt).
+            JSONObject responseHeaders = new JSONObject();
+            String retryAfter = connection.getHeaderField("Retry-After");
+            if (retryAfter != null) responseHeaders.put("Retry-After", retryAfter);
+            return new JSONObject().put("status", status).put("data", data).put("headers", responseHeaders);
         } finally { connection.disconnect(); }
     }
 }
