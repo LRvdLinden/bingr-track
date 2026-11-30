@@ -224,9 +224,10 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
 
     private func send(_ body: [String: Any], _ id: Int) {
         guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
-              let host = url.host, [URL(string: setting("BingrURL"))?.host, "api.trakt.tv"].contains(host),
+              let host = url.host, [URL(string: setting("BingrURL"))?.host, "api.trakt.tv", "auth.trakt.tv"].contains(host),
               let method = body["method"] as? String,
-              ["GET", "POST"].contains(method) || (method == "DELETE" && host == "api.trakt.tv" && url.path == "/checkin")
+              (["GET", "POST"].contains(method) && (host != "auth.trakt.tv" || method == "POST"))
+                || (method == "DELETE" && host == "api.trakt.tv" && url.path == "/checkin")
         else { fail(id); return }
         var request = URLRequest(url: url, timeoutInterval: 25)
         request.httpMethod = method
@@ -248,7 +249,12 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
                 json = data.flatMap { try? JSONSerialization.jsonObject(with: $0, options: .fragmentsAllowed) }
             }
             DispatchQueue.main.async {
-                if let status { self.reply(id, ["status": status, "data": json ?? NSNull()]) }
+                if let status {
+                    // Alleen Retry-After gaat terug naar de web (rate limits van Trakt); verder geen antwoordheaders.
+                    var headers: [String: String] = [:]
+                    if let retry = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After") { headers["Retry-After"] = retry }
+                    self.reply(id, ["status": status, "data": json ?? NSNull(), "headers": headers])
+                }
                 else { self.fail(id) }
             }
         }.resume()
