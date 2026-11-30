@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Bingr Track</string>
+    <string name="app_name" translatable="false">Bingr Track</string>
     <string name="tab_today">Today</string>
     <string name="tab_calendar">Calendar</string>
     <string name="tab_discover">Discover</string>
@@ -18,7 +18,7 @@
     <string name="back">Back</string>
     <string name="row_account">Bingr account</string>
     <string name="row_trakt">Trakt</string>
-    <string name="row_sync">Synchronisation</string>
+    <string name="row_sync">Sync</string>
     <string name="row_support">Support</string>
     <string name="row_version">Version</string>
     <string name="row_profile">Profile</string>
@@ -34,7 +34,7 @@
     <string name="unlink">Unlink</string>
     <string name="sync_never">Not yet</string>
     <string name="sync_just_now">Just now</string>
-    <string name="sync_pending">%d waiting</string>
+    <string name="sync_pending">Waiting: %d</string>
     <string name="sync_error">Error</string>
     <string name="account_manage">Manage account on bingr.online</string>
     <string name="section_discover">Discover</string>

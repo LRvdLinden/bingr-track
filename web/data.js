@@ -78,8 +78,8 @@
   function create(deps) {
     const engine = deps.engine;
     const clientID = () => deps.clientID();
-    /** "live" = Trakt gekoppeld, "public" = alleen client-ID (openbare lijsten), "demo" = voorbeeldgegevens. */
-    const mode = () => engine.linked() ? "live" : clientID() ? "public" : "demo";
+    /** "live" = Trakt gekoppeld, "public" = alleen client-ID (openbare lijsten), "demo" = voorbeeldgegevens (alleen in tests), "none" = niets gekoppeld. */
+    const mode = () => engine.linked() ? "live" : clientID() ? "public" : deps.demo?.() ? "demo" : "none";
     async function api(path, opts) {
       const r = await engine.api(path, opts);
       if (r.status >= 200 && r.status < 300) return r.data;

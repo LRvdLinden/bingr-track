@@ -47,8 +47,20 @@ Berichten: `{type:"tab", id}`, `{type:"profileMenu"}` (alleen buiten de schil-kn
 `window.shellCommand({cmd, …})`: `state`, `switchProfile` (`id`; vraagt zo nodig de pincode), `chooseProfile` ("Wie kijkt er?"), `logout`,
 `traktLink`, `traktUnlink`, `sync`, `faceID` (`enable`: false zet het uit).
 
-Zonder Bingr-sessie toont de web in de schil eerst een inlogscherm met "Doorgaan zonder account" (dan werkt Track met voorbeeldgegevens of
-met alleen Trakt).
+**Inlogpoort.** Zonder geldige Bingr-sessie toont de web (ook in de schil) uitsluitend een inlogscherm: geen schermen, geen voorbeeldgegevens en geen
+"Doorgaan zonder account". Er gaan dan geen verzoeken naar Trakt, TMDB of Bingr-titelgegevens. De sessie wordt bij het opstarten en bij het terugkeren naar de app
+echt gecontroleerd bij Bingr (geldig, niet verlopen; verversen mislukt of 401 = terug naar het inlogscherm). Tijdens de poort meldt de web `profile: null` en
+`signedIn: false`, zodat de schil zijn tabbalk en profielknop verbergt; na het inloggen volgt "Wie kijkt er?" en daarna de volledige app. Uitloggen (ook
+`shellCommand({cmd:"logout"})`) wist lokaal alles (Trakt-sessies en -wachtrij, caches, profielkeuze, pincodes) en toont weer het inlogscherm.
+De statische bestanden op track.bingr.online blijven publiek bereikbaar (geen serverkant-poort): de schermen en gegevens zitten achter de login.
+
+## Taal
+
+De web kent 11 talen: en, nl, de, fr, es, it, pt, tr, pl, ar (rechts-naar-links, `dir="rtl"`), zh-Hans. In de schil volgt de web de taal van het toestel:
+de schil mag `?lang=xx` meegeven, anders gebruikt de web `navigator.language`; de taalrij in Instellingen verdwijnt dan. In de browser kiest de gebruiker
+in Instellingen een taal of laat de keuze op automatisch (browsertaal; onbekend = Engels). Datums en getallen komen uit `Intl`. De native teksten staan in
+`Apple/Localizable.xcstrings`, `Apple/InfoPlist.xcstrings` en `android/app/src/main/res/values*/strings.xml` (dezelfde 11 talen); alles wordt gegenereerd uit
+`tools/i18n/` (zie daar) en een test bewaakt dat elke sleutel in elke taal bestaat.
 
 ## Brug voor netwerk, PKCE, pincode en kluis
 
@@ -64,4 +76,4 @@ dan gebruikt de web die voor: `config` (Bingr-URL, publishable key, Trakt-client
   De schil opent die in een browsersessie (`ASWebAuthenticationSession` / Custom Tab) en geeft de terugkeer-URL door met
   `window.oauth(url)` (alias van `window.bingrTrackOAuth(url)`, geeft een Promise<boolean>). De web controleert `state`, wisselt de code in met de verifier en meldt de nieuwe state.
 - Beide redirect-URI's moeten bij de Trakt-app staan. Het client-ID komt uit `config.js` (`TRACK_TRAKT_CLIENT_ID`, publiek) of uit de schil-`config`.
-  Zonder client-ID en zonder Bingr-koppeling toont de app voorbeeldgegevens en een instructie; met een Bingr-login koppelt hij via een apparaatcode.
+  Zonder client-ID toont de app (na het inloggen) een instructie; met een Bingr-login koppelt hij via een apparaatcode.

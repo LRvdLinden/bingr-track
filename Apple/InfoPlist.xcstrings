@@ -3,13 +3,67 @@
   "strings": {
     "CFBundleDisplayName": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Bingr Track"
           }
         },
-        "en": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track"
+          }
+        },
+        "zh-Hans": {
           "stringUnit": {
             "state": "translated",
             "value": "Bingr Track"
@@ -19,16 +73,70 @@
     },
     "NSFaceIDUsageDescription": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use Face ID to unlock Bingr Track."
+          }
+        },
         "nl": {
           "stringUnit": {
             "state": "translated",
             "value": "Gebruik Face ID om Bingr Track te ontgrendelen."
           }
         },
-        "en": {
+        "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use Face ID to unlock Bingr Track."
+            "value": "Verwende Face ID, um Bingr Track zu entsperren."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisez Face ID pour déverrouiller Bingr Track."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa Face ID para desbloquear Bingr Track."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa Face ID per sbloccare Bingr Track."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa o Face ID para desbloquear o Bingr Track."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bingr Track’in kilidini açmak için Face ID’yi kullan."
+          }
+        },
+        "pl": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Użyj Face ID, aby odblokować Bingr Track."
+          }
+        },
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "استخدم Face ID لفتح قفل Bingr Track."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用面容 ID 解锁 Bingr Track。"
           }
         }
       }
