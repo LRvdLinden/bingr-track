@@ -200,7 +200,7 @@ private fun OfflineScreen(bottomInset: androidx.compose.ui.unit.Dp, onRetry: () 
         )
         Button(
             onClick = onRetry,
-            colors = ButtonDefaults.buttonColors(containerColor = TrackColors.AccentSoft, contentColor = Color(0xFF561D23))
+            colors = ButtonDefaults.buttonColors(containerColor = TrackColors.AccentSoft, contentColor = Color.White)
         ) { Text(stringResource(R.string.retry), fontWeight = FontWeight.Medium) }
     }
 }
