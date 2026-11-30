@@ -134,7 +134,7 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
             reply(id, values)
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
-                  ["bingr.online", "trakt.tv", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
+                  ["bingr.online", "trakt.tv", "auth.trakt.tv", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
             if Self.isTraktAuthorize(url) { startTraktAuthorization(url) }
             else { UIApplication.shared.open(url) }
             reply(id, true)
@@ -175,7 +175,7 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
 
     /// De Trakt-aanvraag met PKCE en redirect `bingrtrack://oauth/trakt`
     private static func isTraktAuthorize(_ url: URL) -> Bool {
-        guard url.host == "trakt.tv", url.path == "/oauth/authorize",
+        guard ["trakt.tv", "auth.trakt.tv"].contains(url.host ?? ""), url.path == "/oauth/authorize",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
         return items.first { $0.name == "redirect_uri" }?.value == "bingrtrack://oauth/trakt"
     }
@@ -224,9 +224,10 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
 
     private func send(_ body: [String: Any], _ id: Int) {
         guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
-              let host = url.host, [URL(string: setting("BingrURL"))?.host, "api.trakt.tv"].contains(host),
+              let host = url.host, [URL(string: setting("BingrURL"))?.host, "api.trakt.tv", "auth.trakt.tv"].contains(host),
               let method = body["method"] as? String,
-              ["GET", "POST"].contains(method) || (method == "DELETE" && host == "api.trakt.tv" && url.path == "/checkin")
+              (["GET", "POST"].contains(method) && (host != "auth.trakt.tv" || method == "POST"))
+                || (method == "DELETE" && host == "api.trakt.tv" && url.path == "/checkin")
         else { fail(id); return }
         var request = URLRequest(url: url, timeoutInterval: 25)
         request.httpMethod = method
@@ -248,7 +249,12 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
                 json = data.flatMap { try? JSONSerialization.jsonObject(with: $0, options: .fragmentsAllowed) }
             }
             DispatchQueue.main.async {
-                if let status { self.reply(id, ["status": status, "data": json ?? NSNull()]) }
+                if let status {
+                    // Alleen Retry-After gaat terug naar de web (rate limits van Trakt); verder geen antwoordheaders.
+                    var headers: [String: String] = [:]
+                    if let retry = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Retry-After") { headers["Retry-After"] = retry }
+                    self.reply(id, ["status": status, "data": json ?? NSNull(), "headers": headers])
+                }
                 else { self.fail(id) }
             }
         }.resume()
