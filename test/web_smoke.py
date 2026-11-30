@@ -362,6 +362,7 @@ with sync_playwright() as p:
         "/sync/watched/shows": [{"last_watched_at": "2026-11-29T10:00:00Z", "show": show("Livestream", 1)}],
         "/sync/playback/episodes": [{"progress": 40, "episode": {"season": 1, "number": 5, "runtime": 50}, "show": show("Livestream", 1)}],
         "/shows/1/progress/watched": {"aired": 10, "completed": 4, "next_episode": {"season": 1, "number": 5, "title": "Vijf", "ids": {}}},
+        "/users/hidden/dropped": [], "/users/hidden/progress_watched": [],
         "/sync/watchlist": [{"type": "show", "show": show("Kijklijstserie", 2)}], "/sync/history": [{"watched_at": "2026-11-29T20:00:00Z", "episode": {"season": 1, "number": 4, "title": "Vier"}, "show": show("Livestream", 1)}],
         "/users/me/stats": {"movies": {"watched": 5, "minutes": 600}, "shows": {"watched": 3}, "episodes": {"watched": 40, "minutes": 2000}, "ratings": {"total": 9}, "network": {"friends": 0}},
         "/users/me/lists": [{"name": "Favorieten", "item_count": 1, "ids": {"trakt": 77}}], "/shows/trending": [{"watchers": 9, "show": show("Trendserie", 5)}],
@@ -370,9 +371,11 @@ with sync_playwright() as p:
     def trakt(route):
         r = route.request; h = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
         if r.method == "OPTIONS": return route.fulfill(status=204, headers=h)
-        path = r.url.split("api.trakt.tv")[1].split("?")[0]
+        path = r.url.split("trakt.tv")[1].split("?")[0]; auth_host = "auth.trakt.tv" in r.url
         if r.method == "POST": posted.append((path, r.post_data))
-        if path.startswith("/oauth/token"): return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"access_token": "AT", "refresh_token": "RT", "expires_in": 7200, "created_at": int(__import__("time").time())}))
+        if path.startswith("/oauth/token"):
+            if not auth_host: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")   # OAuth hoort op auth.trakt.tv
+            return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"access_token": "AT", "refresh_token": "RT", "expires_in": 7200, "created_at": int(__import__("time").time())}))
         if path.startswith("/calendars/my/shows"):
             return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps([{"first_aired": iso(0).isoformat() + "Z", "episode": {"season": 1, "number": 5, "title": "Vijf", "ids": {}}, "show": show("Livestream", 1)}]))
         body = API.get(path)
@@ -391,7 +394,7 @@ with sync_playwright() as p:
                 return r.fulfill(status=200, headers=hd, content_type="application/json", body=json.dumps({"poster": "/p1.jpg", "backdrop": "/b1.jpg", "overview": {"nl": "Omschrijving."}}))
             if "supabase.co" in u: return supa(r)
             return r.continue_() if u.startswith(base) else r.abort()
-        pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else trakt(r) if "api.trakt.tv" in r.request.url else other(r))
+        pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else trakt(r) if ("api.trakt.tv" in r.request.url or "auth.trakt.tv" in r.request.url) else other(r))
         pg.add_init_script(SEED)
         if seed:
             pg.add_init_script("localStorage.setItem('track.v2." + UID + ".p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")

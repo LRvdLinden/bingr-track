@@ -1,0 +1,49 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert");
+const D = require("../web/data.js");
+
+function make(handler) {
+  const calls = [];
+  const engine = {linked: () => true, api: async (path, opts) => { calls.push(path); return handler(path, opts); }, isWatched: () => false, isEpisodeWatched: () => false};
+  return {data: D.create({engine, clientID: () => "cid"}), calls};
+}
+const show = id => ({title: "S" + id, year: 2020, ids: {trakt: id}});
+const ok = data => ({status: 200, data, headers: {}});
+
+test("Verder kijken: gestopte en verborgen series worden overgeslagen (hidden/dropped en hidden/progress_watched)", async () => {
+  const {data, calls} = make(path => {
+    if (path.startsWith("/users/hidden/dropped")) return ok([{type: "show", show: show(1)}]);
+    if (path.startsWith("/users/hidden/progress_watched")) return ok([{type: "show", show: show(2)}]);
+    if (path.startsWith("/sync/watched/shows")) return ok([1, 2, 3].map(id => ({last_watched_at: "2026-11-0" + id + "T10:00:00Z", show: show(id)})));
+    if (path.startsWith("/sync/playback")) return ok([]);
+    const m = path.match(/^\/shows\/(\d+)\/progress\/watched/);
+    if (m) return ok({aired: 10, completed: 4, next_episode: {season: 1, number: 5, title: "Vijf", ids: {}}});
+    return {status: 404, data: null};
+  });
+  const list = await data.continueList();
+  assert.deepEqual(list.map(x => x.show.ids.trakt), [3]);
+  assert.ok(calls.some(p => p.startsWith("/shows/3/progress/watched")));
+  assert.ok(!calls.some(p => p.startsWith("/shows/1/") || p.startsWith("/shows/2/")));
+  assert.ok(calls.some(p => p.startsWith("/sync/watched/shows?extended=noseasons")));
+});
+
+test("Verborgen-lijst kan niet laden: Verder kijken werkt gewoon door", async () => {
+  const {data} = make(path => {
+    if (path.startsWith("/users/hidden")) return {status: 500, data: null};
+    if (path.startsWith("/sync/watched/shows")) return ok([{last_watched_at: "2026-11-01T10:00:00Z", show: show(7)}]);
+    if (path.startsWith("/sync/playback")) return ok([]);
+    return ok({aired: 3, completed: 1, next_episode: {season: 1, number: 2, ids: {}}});
+  });
+  assert.equal((await data.continueList()).length, 1);
+});
+
+test("Agenda gebruikt /calendars/my/shows en /calendars/my/movies (in stukken van hooguit 33 dagen)", async () => {
+  const {data, calls} = make(() => ok([]));
+  await data.calendarAll(new Date(2026, 10, 30), 40);
+  const cal = calls.filter(p => p.startsWith("/calendars/my/"));
+  assert.equal(cal.length, 4);
+  assert.ok(cal.some(p => p.startsWith("/calendars/my/shows/2026-11-30/33")));
+  assert.ok(cal.some(p => p.startsWith("/calendars/my/movies/2027-01-02/7")));
+  assert.ok(!calls.some(p => p.startsWith("/calendars/all")));
+});

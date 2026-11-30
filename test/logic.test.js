@@ -35,6 +35,7 @@ test("PKCE: challenge is de S256 van de verifier", async () => {
   assert.equal(p.challenge, crypto.createHash("sha256").update(p.verifier).digest("base64url"));
   assert.ok(p.verifier.length >= 43 && p.state.length >= 16);
   const url = new URL(L.authorizeURL("cid", "https://track.bingr.online/", p));
+  assert.equal(url.origin + url.pathname, "https://auth.trakt.tv/oauth/authorize");
   assert.equal(url.searchParams.get("code_challenge_method"), "S256");
   assert.equal(url.searchParams.get("redirect_uri"), "https://track.bingr.online/");
 });

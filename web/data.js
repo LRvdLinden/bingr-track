@@ -117,6 +117,26 @@
       engine.markWatched("movies", item.ids, on); return on;
     }
 
+    // ---- verborgen series (gestopt of verborgen bij "verder kijken") ----
+    let hiddenCache = {at: 0, ids: new Set()};
+    /** Trakt-id's van series die je hebt laten vallen (/users/hidden/dropped) of verborgen bij de voortgang (/users/hidden/progress_watched). */
+    async function hiddenShows() {
+      if (Date.now() - hiddenCache.at < 10 * 60000) return hiddenCache.ids;
+      const ids = new Set();
+      let ok = true;
+      for (const section of ["dropped", "progress_watched"]) {
+        for (let page = 1, pages = 1; page <= pages && page <= 10; page++) {
+          const r = await engine.api("/users/hidden/" + section + "?type=show&limit=100&page=" + page).catch(() => ({status: 0}));
+          if (r.status !== 200 || !Array.isArray(r.data)) { ok = false; break; }
+          for (const row of r.data) if (row.show?.ids?.trakt) ids.add(row.show.ids.trakt);
+          const count = Number(Object.entries(r.headers || {}).find(([k]) => k.toLowerCase() === "x-pagination-page-count")?.[1]);
+          if (count > 1) pages = count;
+        }
+      }
+      hiddenCache = {at: ok ? Date.now() : Date.now() - 9 * 60000, ids};   // bij een fout over een minuut opnieuw proberen
+      return ids;
+    }
+
     // ---- Vandaag ----
     async function progressOf(show) {
       const p = await api("/shows/" + show.ids.trakt + "/progress/watched?hidden=false&specials=false");
@@ -126,7 +146,8 @@
     async function continueList() {
       if (mode() !== "live") return mode() === "demo" ? demoContinue() : [];
       const [watched, playback] = await Promise.all([api("/sync/watched/shows?extended=noseasons"), api("/sync/playback/episodes?limit=20").catch(() => [])]);
-      const rows = (watched || []).filter(r => r.show?.ids?.trakt).sort((a, b) => Date.parse(b.last_watched_at) - Date.parse(a.last_watched_at)).slice(0, 12);
+      const hidden = await hiddenShows();
+      const rows = (watched || []).filter(r => r.show?.ids?.trakt && !hidden.has(r.show.ids.trakt)).sort((a, b) => Date.parse(b.last_watched_at) - Date.parse(a.last_watched_at)).slice(0, 12);
       const out = await Promise.all(rows.map(async row => {
         try {
           const p = await progressOf(row.show);
@@ -352,7 +373,7 @@
       return out;
     }
 
-    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, calendar, discover,
+    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, calendar, discover,
       continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
       watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, clearProgress: () => progressCache.clear()};
   }

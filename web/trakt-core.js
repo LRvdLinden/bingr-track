@@ -4,8 +4,11 @@
  * Geen DOM, geen netwerk of opslag van zichzelf: alles komt binnen via `deps`, zodat het in Node te testen is.
  *
  * Regels (uit het Bingr-onderzoek naar Trakt):
+ * - OAuth (authorize, token, refresh, revoke, device) loopt via https://auth.trakt.tv, al het andere via https://api.trakt.tv.
  * - Een token wordt pas ververst als het minder dan ~1 uur geldig is, of na een 401; altijd één verversing tegelijk.
- * - Refresh-tokens werken één keer: de nieuwe sessie wordt bewaard vóór ze gebruikt wordt.
+ * - Refresh-tokens werken één keer: bij elke verversing worden BEIDE tokens vervangen en bewaard vóór ze gebruikt worden.
+ * - `invalid_grant` bij verversen = "Opnieuw koppelen" (errorKey "relink"); de teksten staan in de web (alle talen).
+ * - 429: Retry-After wordt gerespecteerd (geen verzoeken tot dan); schrijfverzoeken (POST/PUT/DELETE) maximaal 1 per seconde.
  * - Een mislukte verversing wordt NOOIT als uitloggen bewaard: de sessie blijft staan, alleen `needsRelink` gaat aan
  *   (bij een geweigerd refresh-token), zodat één storing of één ander apparaat niemand uitlogt.
  * - Schrijfacties gaan eerst in een wachtrij die in de kluis bewaard wordt, met `watched_at`, en worden op de
@@ -17,11 +20,15 @@
   const PULL_EVERY = 15 * 60 * 1000;    // periodiek ophalen en versturen
   const MAX_QUEUE = 500;
   const MAX_AGE = 14 * 24 * HOUR;       // wachtrij-items ouder dan dit worden weggegooid
+  const API_BASE = "https://api.trakt.tv";
+  const AUTH_BASE = "https://auth.trakt.tv";
+  const WRITE_GAP = 1000;               // Trakt: 1 schrijfverzoek (POST/PUT/DELETE) per seconde
   const BACKOFF = [30, 60, 120, 300, 600, 900].map(s => s * 1000);
 
   function createEngine(deps) {
     const now = deps.now || (() => Date.now());
     const timers = deps.timers || {setTimeout: (...a) => setTimeout(...a), clearTimeout: x => clearTimeout(x)}   // los van het object aangeroepen (anders 'Illegal invocation' in de browser);
+    const sleep = deps.sleep || (ms => new Promise(r => setTimeout(r, ms)));
     const listeners = new Set();
     let session = null;      // {access_token, refresh_token, expiresAt, clientID}
     let needsRelink = false;
@@ -30,7 +37,9 @@
     let refreshing = null, flushing = null, pulling = null;
     let flushTimer = null, interval = null, kick = null;
     let lastSync = 0, lastError = "", lastActivities = null;
-    let pausedUntil = 0;
+    let episodesLoaded = false;
+    let pausedUntil = 0, rateUntil = 0, lastWrite = 0;
+    let writeChain = Promise.resolve();
     const watched = {movies: new Set(), episodes: new Set(), shows: new Set()};
     const ratings = new Map();   // "m:tmdb:1" → 1-10
     const watchlist = new Set();
@@ -43,12 +52,13 @@
     const sKey = () => "session";
 
     function status() {
-      return {linked: Boolean(session), needsRelink, pending: queue.length, lastSync, lastError, busy: Boolean(flushing || pulling)};
+      // lastError is een foutcode (relink, dropped, notFound, paused, unreachable); de web vertaalt hem (err_<code>)
+      return {linked: Boolean(session), needsRelink, pending: queue.length, lastSync, lastError, errorKey: lastError, busy: Boolean(flushing || pulling)};
     }
 
     async function load(newScope) {
       scope = newScope; loaded = false; queue = []; session = null; needsRelink = false; lastActivities = null; lastSync = 0;
-      watched.movies.clear(); watched.episodes.clear(); watched.shows.clear(); ratings.clear(); watchlist.clear();
+      watched.movies.clear(); watched.episodes.clear(); watched.shows.clear(); ratings.clear(); watchlist.clear(); episodesLoaded = false;
       if (!scope) { emit(); return; }
       try {
         const raw = await store().read(sKey());
@@ -77,13 +87,20 @@
     async function setSession(result, clientID) {
       const lifetime = Number(result.expires_in) > 0 ? Number(result.expires_in) * 1000 : 24 * HOUR;
       const created = Number(result.created_at) > 0 ? Number(result.created_at) * 1000 : now();
-      session = {access_token: result.access_token, refresh_token: result.refresh_token || session?.refresh_token || "",
+      session = {access_token: result.access_token, refresh_token: result.refresh_token || "",
         expiresAt: created + lifetime, clientID: clientID || session?.clientID || ""};
       needsRelink = false; lastError = "";
       await persistSession();
       emit();
     }
+    /** Trekt het token in bij Trakt (best effort; een mislukking houdt het ontkoppelen niet tegen). */
+    async function revoke() {
+      const creds = deps.getClient(), tok = session?.access_token;
+      if (!tok || !creds?.id) return;
+      try { await deps.http(AUTH_BASE + "/oauth/revoke", {token: tok, client_id: creds.id, ...(creds.secret ? {client_secret: creds.secret} : {})}, {}, "POST"); } catch {}
+    }
     async function unlink() {
+      await revoke();
       session = null; needsRelink = false; queue = [];
       if (scope) { try { await store().clear(sKey()); await store().clear(qKey()); } catch {} }
       emit();
@@ -98,16 +115,18 @@
       refreshing = (async () => {
         let response;
         try {
-          response = await deps.http("https://api.trakt.tv/oauth/token", {refresh_token: used, client_id: creds.id,
+          response = await deps.http(AUTH_BASE + "/oauth/token", {refresh_token: used, client_id: creds.id,
             ...(creds.secret ? {client_secret: creds.secret} : {}), redirect_uri: deps.redirectURI || "urn:ietf:wg:oauth:2.0:oob", grant_type: "refresh_token"}, {}, "POST");
         } catch { return false; }   // netwerk: sessie blijft, later opnieuw
         if (response.status === 200 && response.data?.access_token) {
           await setSessionQuiet(response.data, creds.id);
           return true;
         }
-        if ([400, 401].includes(response.status) && session?.refresh_token === used) {
+        if (response.status === 429) { holdFor(response); return false; }
+        const rejected = response.data?.error === "invalid_grant" || (response.status === 401 && !response.data?.error);
+        if ([400, 401].includes(response.status) && rejected && session?.refresh_token === used) {
           // refresh-token geweigerd (al gebruikt of ingetrokken): sessie NIET wissen, wel opnieuw koppelen vragen
-          needsRelink = true; lastError = "Koppel Trakt opnieuw."; emit();
+          needsRelink = true; lastError = "relink"; emit();
         }
         return false;
       })().finally(() => { refreshing = null; });
@@ -116,7 +135,8 @@
     async function setSessionQuiet(result, clientID) {
       const lifetime = Number(result.expires_in) > 0 ? Number(result.expires_in) * 1000 : 24 * HOUR;
       const created = Number(result.created_at) > 0 ? Number(result.created_at) * 1000 : now();
-      session = {access_token: result.access_token, refresh_token: result.refresh_token || session?.refresh_token || "",
+      // refresh-tokens werken één keer: beide tokens vervangen (ontbreekt de nieuwe refresh-token, dan is er geen oude meer om te gebruiken)
+      session = {access_token: result.access_token, refresh_token: result.refresh_token || "",
         expiresAt: created + lifetime, clientID};
       needsRelink = false;
       await persistSession();
@@ -128,22 +148,49 @@
       const left = session.expiresAt - now();
       if (force || left < REFRESH_WINDOW) {
         await refresh();
-        if (session && session.expiresAt <= now() && !needsRelink && !session.refresh_token) { needsRelink = true; lastError = "Koppel Trakt opnieuw."; emit(); }
+        if (session && session.expiresAt <= now() && !needsRelink && !session.refresh_token) { needsRelink = true; lastError = "relink"; emit(); }
       }
       return session && session.expiresAt > now() ? session.access_token : null;
     }
 
     // ---- API ----
     /** Eén Trakt-verzoek. Gooit nooit bij HTTP-fouten; geeft {status, data}. status 0 = geen netwerk. */
+    const headerOf = (response, name) => { const h = response?.headers || {}; for (const k of Object.keys(h)) if (k.toLowerCase() === name) return h[k]; return undefined; };
+    /** Seconden uit Retry-After (aantal of HTTP-datum); standaard 60. */
+    function retryAfter(response) {
+      const raw = headerOf(response, "retry-after");
+      const n = Number(raw);
+      if (raw != null && raw !== "" && Number.isFinite(n)) return Math.max(1, n);
+      const d = Date.parse(raw);
+      return Number.isFinite(d) ? Math.max(1, Math.ceil((d - now()) / 1000)) : 60;
+    }
+    function holdFor(response) { rateUntil = Math.max(rateUntil, now() + retryAfter(response) * 1000); }
+    /** Schrijfverzoeken (alles behalve GET) één voor één, minstens een seconde na elkaar. */
+    function writeSlot() {
+      const turn = writeChain.then(async () => {
+        const wait = lastWrite + WRITE_GAP - now();
+        if (wait > 0) await sleep(wait);
+        lastWrite = now();
+      });
+      writeChain = turn.catch(() => {});
+      return turn;
+    }
     async function api(path, opts = {}) {
       const creds = deps.getClient();
       const headers = {"trakt-api-version": "2", "trakt-api-key": creds?.id || session?.clientID || ""};
       const method = opts.method || (opts.body == null ? "GET" : "POST");
       const run = async force => {
-        if (opts.auth === false) return deps.http("https://api.trakt.tv" + path, opts.body ?? null, headers, method);
-        const t = await token(force);
-        if (!t) return {status: 401, data: null, relink: needsRelink};
-        return deps.http("https://api.trakt.tv" + path, opts.body ?? null, {...headers, Authorization: "Bearer " + t}, method);
+        if (now() < rateUntil) return {status: 429, data: null, headers: {"retry-after": String(Math.ceil((rateUntil - now()) / 1000))}};   // Retry-After loopt nog
+        if (method !== "GET") await writeSlot();
+        let response;
+        if (opts.auth === false) response = await deps.http(API_BASE + path, opts.body ?? null, headers, method);
+        else {
+          const t = await token(force);
+          if (!t) return {status: 401, data: null, relink: needsRelink};
+          response = await deps.http(API_BASE + path, opts.body ?? null, {...headers, Authorization: "Bearer " + t}, method);
+        }
+        if (response.status === 429) holdFor(response);
+        return response;
       };
       let response;
       try { response = await run(false); } catch { return {status: 0, data: null}; }
@@ -202,7 +249,7 @@
     }
     function flush() {
       if (flushing) return flushing;
-      if (!session || needsRelink || now() < pausedUntil) { return Promise.resolve(false); }
+      if (!session || needsRelink || now() < pausedUntil || now() < rateUntil) { return Promise.resolve(false); }
       flushing = (async () => {
         let progress = false;
         emit();
@@ -217,9 +264,9 @@
           const response = await api(group[0].path, {method: group[0].method, body});
           const verdict = classify(response);
           if (verdict === "ok" || verdict === "drop") {
-            if (verdict === "drop") lastError = "Een wijziging kon niet naar Trakt (" + response.status + ").";
+            if (verdict === "drop") lastError = "dropped";
             const nf = response.data?.not_found;
-            if (nf && Object.values(nf).some(rows => Array.isArray(rows) && rows.length)) lastError = "Trakt kende een titel niet.";
+            if (nf && Object.values(nf).some(rows => Array.isArray(rows) && rows.length)) lastError = "notFound";
             queue = queue.filter(x => !group.includes(x));
             progress = true;
             await persistQueue();
@@ -227,13 +274,13 @@
             continue;
           }
           if (verdict === "auth") {
-            if (needsRelink) { lastError = "Koppel Trakt opnieuw."; break; }
+            if (needsRelink) { lastError = "relink"; break; }
             for (const x of group) { x.tries += 1; x.nextAt = now() + BACKOFF[Math.min(x.tries - 1, BACKOFF.length - 1)]; }
           } else if (verdict === "limit") {
-            const wait = Math.max(5, Number(response.headers?.["retry-after"]) || 60) * 1000;
+            const wait = Math.max(5, retryAfter(response)) * 1000;
             for (const x of group) x.nextAt = now() + wait;
           } else if (verdict === "pause") {
-            pausedUntil = now() + HOUR; lastError = "Trakt accepteert nu geen wijzigingen."; await persistQueue(); break;
+            pausedUntil = now() + HOUR; lastError = "paused"; await persistQueue(); break;
           } else {
             for (const x of group) { x.tries += 1; x.nextAt = now() + BACKOFF[Math.min(x.tries - 1, BACKOFF.length - 1)]; }
           }
@@ -247,7 +294,7 @@
     }
     function scheduleFlush() {
       if (flushTimer) timers.clearTimeout(flushTimer);
-      const next = Math.min(...queue.map(x => x.nextAt || 0));
+      const next = Math.max(rateUntil, Math.min(...queue.map(x => x.nextAt || 0)));
       const delay = Math.max(5000, next - now());
       flushTimer = timers.setTimeout(() => { flushTimer = null; void flush(); }, Math.min(delay, 15 * 60 * 1000));
     }
@@ -259,7 +306,7 @@
       if (!session || needsRelink) return {changed: false, sections: []};
       pulling = (async () => {
         const response = await api("/sync/last_activities");
-        if (response.status !== 200 || !response.data) { if (response.status !== 401) lastError = response.status ? "Trakt is niet bereikbaar." : ""; return {changed: false, sections: []}; }
+        if (response.status !== 200 || !response.data) { if (response.status === 429) return {changed: false, sections: []}; if (response.status !== 401) lastError = response.status ? "unreachable" : ""; return {changed: false, sections: []}; }
         const next = response.data;
         const sections = [];
         for (const group of ["movies", "episodes", "shows", "seasons", "lists", "watchlist"]) {
@@ -267,7 +314,7 @@
           if (force || a !== b) sections.push(group);
         }
         lastActivities = next; lastSync = now(); lastError = "";
-        if (sections.some(x => ["movies", "episodes", "shows", "seasons"].includes(x))) await loadWatched();
+        if (sections.some(x => ["movies", "episodes", "shows", "seasons", "watchlist"].includes(x)) || force) await loadWatched(sections, force);
         emit();
         return {changed: sections.length > 0, sections};
       })().finally(() => { pulling = null; });
@@ -280,18 +327,22 @@
       if (ids?.imdb) out.push(type + ":" + ids.imdb);
       return out;
     };
-    async function loadWatched() {
-      const [movies, shows, rated, list] = await Promise.all([api("/sync/watched/movies"), api("/sync/watched/shows"),
-        api("/sync/ratings"), api("/sync/watchlist")]);
+    /** Haalt de gezien-stand op. Afleveringen (het zware deel) alleen als die veranderd zijn (of nog niet geladen);
+     *  anders volstaat `?extended=noseasons` voor het niveau van de serie. */
+    async function loadWatched(sections = [], force = false) {
+      const deep = force || !episodesLoaded || sections.includes("episodes") || sections.includes("seasons");
+      const [movies, shows, rated, list] = await Promise.all([api("/sync/watched/movies"),
+        api("/sync/watched/shows" + (deep ? "" : "?extended=noseasons")), api("/sync/ratings"), api("/sync/watchlist")]);
       if (movies.status === 200 && Array.isArray(movies.data)) {
         watched.movies.clear();
         for (const row of movies.data) for (const k of idKeys("movie", row.movie?.ids)) watched.movies.add(k);
       }
       if (shows.status === 200 && Array.isArray(shows.data)) {
-        watched.shows.clear(); watched.episodes.clear();
+        watched.shows.clear();
+        if (deep) { watched.episodes.clear(); episodesLoaded = true; }
         for (const row of shows.data) {
           for (const k of idKeys("show", row.show?.ids)) watched.shows.add(k);
-          for (const season of row.seasons || []) for (const ep of season.episodes || [])
+          if (deep) for (const season of row.seasons || []) for (const ep of season.episodes || [])
             for (const k of idKeys("show", row.show?.ids)) watched.episodes.add(k + ":" + season.number + "x" + ep.number);
         }
       }
@@ -356,6 +407,6 @@
       markWatched, setWatchlist, setRating, addToList, isWatched, isEpisodeWatched, isListed, ratingOf,
       get needsRelink() { return needsRelink; }, get queue() { return queue.slice(); }};
   }
-  const api = {createEngine, REFRESH_WINDOW, BACKOFF};
+  const api = {createEngine, REFRESH_WINDOW, BACKOFF, API_BASE, AUTH_BASE, WRITE_GAP};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TraktCore = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

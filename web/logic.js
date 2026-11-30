@@ -68,7 +68,7 @@
     return {verifier, state, challenge: b64url(digest)};
   }
   function authorizeURL(clientID, redirect, p) {
-    return "https://trakt.tv/oauth/authorize?" + new URLSearchParams({response_type: "code", client_id: clientID, redirect_uri: redirect,
+    return "https://auth.trakt.tv/oauth/authorize?" + new URLSearchParams({response_type: "code", client_id: clientID, redirect_uri: redirect,
       code_challenge: p.challenge, code_challenge_method: "S256", state: p.state});
   }
   /** Leest code/state/error uit een terugkeer-URL. `redirect` is de verwachte redirect-URI (zonder query). */

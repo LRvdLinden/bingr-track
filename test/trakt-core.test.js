@@ -4,16 +4,17 @@ const assert = require("node:assert");
 const {createEngine} = require("../web/trakt-core.js");
 
 function setup(handler, opts = {}) {
-  const files = new Map(); const calls = []; let t = opts.start || 1_000_000_000_000;
+  const files = new Map(); const calls = []; const sleeps = []; let t = opts.start || 1_000_000_000_000;
   const deps = {
     now: () => t,
     timers: {setTimeout: () => 0, clearTimeout() {}},
+    sleep: async ms => { sleeps.push(ms); t += ms; },
     getClient: () => ({id: "cid", secret: "sec"}),
     store: {read: async k => files.get(k) ?? null, write: async (k, v) => { files.set(k, v); }, clear: async k => { files.delete(k); }},
     http: async (url, body, headers, method) => { calls.push({url, body, headers, method}); return handler({url, body, headers, method, calls}); },
   };
   const engine = createEngine(deps);
-  return {engine, files, calls, advance: ms => { t += ms; }, now: () => t};
+  return {engine, files, calls, sleeps, advance: ms => { t += ms; }, now: () => t};
 }
 const ok = data => ({status: 200, data});
 const fresh = (s, left = 20 * 3600) => ({access_token: "A1", refresh_token: "R1", expires_in: left, created_at: Math.floor(s.now() / 1000)});
@@ -141,4 +142,81 @@ test("ontkoppelen wist sessie en wachtrij", async () => {
   await s.engine.unlink();
   assert.equal(s.engine.linked(), false);
   assert.equal(s.files.size, 0);
+});
+
+test("OAuth (verversen, intrekken) gaat naar auth.trakt.tv, de rest naar api.trakt.tv", async () => {
+  const s = setup(({url}) => url.includes("/oauth/token") ? ok({access_token: "A2", refresh_token: "R2", expires_in: 86400, created_at: Math.floor(1_000_000_000_000 / 1000)}) : ok([]));
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s, 1800), "cid");
+  await s.engine.api("/sync/last_activities");
+  assert.ok(s.calls.some(c => c.url === "https://auth.trakt.tv/oauth/token"));
+  assert.ok(s.calls.some(c => c.url === "https://api.trakt.tv/sync/last_activities"));
+  assert.ok(!s.calls.some(c => c.url.includes("api.trakt.tv/oauth")));
+  await s.engine.unlink();
+  const rev = s.calls.find(c => c.url === "https://auth.trakt.tv/oauth/revoke");
+  assert.ok(rev && rev.body.token === "A2" && rev.body.client_id === "cid");
+});
+
+test("refresh-token is single-use: beide tokens worden vervangen, ook zonder nieuwe refresh-token", async () => {
+  const s = setup(({url}) => url.endsWith("/oauth/token") ? ok({access_token: "A2", expires_in: 86400, created_at: Math.floor(1_000_000_000_000 / 1000)}) : ok([]));
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s, 1800), "cid");
+  await s.engine.token();
+  const saved = JSON.parse(s.files.get("session"));
+  assert.equal(saved.access_token, "A2");
+  assert.equal(saved.refresh_token, "");   // de oude is verbruikt en wordt niet hergebruikt
+});
+
+test("invalid_grant bij verversen: Opnieuw koppelen (errorKey relink), sessie blijft", async () => {
+  const s = setup(({url}) => url.endsWith("/oauth/token") ? {status: 400, data: {error: "invalid_grant"}} : ok([]));
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s, 1800), "cid");
+  await s.engine.token();
+  assert.equal(s.engine.needsRelink, true);
+  assert.equal(s.engine.status().errorKey, "relink");
+  assert.equal(s.engine.linked(), true);
+  const t = setup(({url}) => url.endsWith("/oauth/token") ? {status: 400, data: {error: "invalid_request"}} : ok([]));
+  await t.engine.load("u1"); await t.engine.setSession(fresh(t, 1800), "cid");
+  await t.engine.token();
+  assert.equal(t.engine.needsRelink, false);   // andere fout: niet meteen opnieuw koppelen
+});
+
+test("429: Retry-After wordt gerespecteerd, ook voor andere verzoeken", async () => {
+  let n = 0;
+  const s = setup(() => { n++; return {status: 429, data: null, headers: {"Retry-After": "40"}}; });
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s), "cid");
+  assert.equal((await s.engine.api("/sync/last_activities")).status, 429);
+  assert.equal((await s.engine.api("/sync/watchlist")).status, 429);
+  assert.equal(n, 1);   // tweede verzoek gaat niet eens de deur uit
+  s.advance(41_000);
+  await s.engine.api("/sync/watchlist");
+  assert.equal(n, 2);
+});
+
+test("maximaal 1 schrijfverzoek per seconde", async () => {
+  const s = setup(() => ok({}));
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s), "cid");
+  await Promise.all([s.engine.api("/sync/history", {body: {movies: []}}), s.engine.api("/sync/ratings", {body: {movies: []}}), s.engine.api("/sync/watchlist", {body: {movies: []}})]);
+  assert.equal(s.sleeps.length, 2);
+  assert.ok(s.sleeps.every(ms => ms > 0 && ms <= 1000));
+  s.sleeps.length = 0;
+  await Promise.all([s.engine.api("/sync/last_activities"), s.engine.api("/sync/watchlist")]);
+  assert.equal(s.sleeps.length, 0);   // GET's zijn niet beperkt
+});
+
+test("ophalen: afleveringen alleen bij verandering, anders extended=noseasons", async () => {
+  let acts = {movies: {}, episodes: {watched_at: "1"}, shows: {}, seasons: {}, lists: {}, watchlist: {}};
+  const s = setup(({url}) => {
+    if (url.endsWith("/sync/last_activities")) return ok(acts);
+    if (url.includes("/sync/watched/shows")) return ok([{show: {ids: {trakt: 2, tmdb: 1396}}, seasons: url.includes("noseasons") ? undefined : [{number: 1, episodes: [{number: 1}]}]}]);
+    return ok([]);
+  });
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s), "cid");
+  await s.engine.pull();
+  assert.ok(s.calls.some(c => c.url.endsWith("/sync/watched/shows")));   // eerste keer volledig
+  assert.equal(s.engine.isEpisodeWatched({tmdb: 1396}, 1, 1), true);
+  s.calls.length = 0;
+  acts = {...acts, shows: {hidden_at: "2"}};
+  await s.engine.pull();
+  assert.ok(s.calls.some(c => c.url.endsWith("/sync/watched/shows?extended=noseasons")));
+  assert.ok(!s.calls.some(c => c.url.endsWith("/sync/watched/shows")));
+  assert.equal(s.engine.isEpisodeWatched({tmdb: 1396}, 1, 1), true);   // afleveringen blijven bewaard
+  assert.equal(s.engine.isWatched("shows", {tmdb: 1396}), true);
 });

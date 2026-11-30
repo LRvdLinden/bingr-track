@@ -221,6 +221,8 @@
     if (!s.linked) return "–";
     return s.pending ? t("pending", s.pending) : syncAgo(s.lastSync);
   }
+  /** Foutcode van de motor (relink, dropped, notFound, paused, unreachable) in de gekozen taal. */
+  const errorText = key => key ? t("err_" + key) : "";
   const traktValue = () => engine.status().needsRelink ? t("relink").split(".")[0] : engine.linked() ? (S.viaBingr ? t("viaBingr") : t("linked")) : t("notLinked");
 
   // ---------- lagen: sheets ----------
@@ -469,7 +471,7 @@
       const gated = S.gated || Boolean(layer.querySelector(".picker,.gate")), st = engine.status();
       const msg = {signedIn: Boolean(bingr.session), account: bingr.session?.user?.email || "", profile: !gated && S.profile ? shellProfile(S.profile) : null,
         profiles: (S.profiles || []).slice(0, 20).map(shellProfile), trakt: {status: traktState(), username: "", canLink: canLinkTrakt()},
-        sync: {lastSync: st.lastSync || 0, pending: st.pending || 0, error: st.lastError || ""}};
+        sync: {lastSync: st.lastSync || 0, pending: st.pending || 0, error: errorText(st.lastError)}};
       if (faceID.available) msg.faceID = {enabled: faceID.enabled};
       toShell("state", msg);
     }, 40);
@@ -560,7 +562,7 @@
     if (r.state !== pending.state || Date.now() - pending.ts > 15 * 60000 || pending.scope !== S.scope) { toast(t("oauthFailed")); return true; }
     if (!r.code) { toast(t("oauthDenied")); return true; }
     try {
-      const res = await http("https://api.trakt.tv/oauth/token", {code: r.code, client_id: C.traktClientId, redirect_uri: pending.redirect, grant_type: "authorization_code", code_verifier: pending.verifier});
+      const res = await http(TraktCore.AUTH_BASE + "/oauth/token", {code: r.code, client_id: C.traktClientId, redirect_uri: pending.redirect, grant_type: "authorization_code", code_verifier: pending.verifier});
       if (res.status !== 200 || !res.data?.access_token) throw new Error("token");
       await engine.setSession(res.data, C.traktClientId); S.viaBingr = false;
       invalidate(); engine.start(); void engine.tick(); toast(t("linkedToast"));
@@ -572,7 +574,7 @@
 
   async function startDevice(box, close) {
     const cfg = S.traktCfg; if (!cfg?.id || !cfg.secret) return;
-    const base = "https://api.trakt.tv/oauth/device/";
+    const base = TraktCore.AUTH_BASE + "/oauth/device/";
     const cur = S.scope;
     const c = await http(base + "code", {client_id: cfg.id});
     if (c.status !== 200 || !c.data?.device_code) throw new Error("code");
@@ -596,9 +598,9 @@
       const err = h("p", {class: "err", role: "alert"});
       if (engine.linked()) {
         box.append(h("p", null, t("traktLinkedText") + (S.viaBingr ? " (" + t("viaBingr") + ")" : "")));
-        if (engine.status().needsRelink) box.append(h("p", {class: "err"}, t("relink")));
+        if (engine.status().needsRelink) box.append(h("p", {class: "err", role: "alert"}, t("err_relink")));
         const canLink = Boolean(C.traktClientId || (S.traktCfg?.id && S.traktCfg.secret));
-        if (engine.status().needsRelink && canLink) box.append(h("button", {type: "button", class: "btn", onclick: () => linkAction(box, close, err)}, t("linkTrakt")));
+        if (engine.status().needsRelink && canLink) box.append(h("button", {type: "button", class: "btn", onclick: () => linkAction(box, close, err)}, t("relinkBtn")), err);
         box.append(h("button", {type: "button", class: "btn ghost", onclick: async () => { await engine.unlink(); engine.stop(); S.viaBingr = false; invalidate(); close(); toast(t("unlinkedToast")); renderTab(); }}, t("unlink")));
       } else if (C.traktClientId || (S.traktCfg?.id && S.traktCfg.secret)) {
         box.append(h("button", {type: "button", class: "btn", onclick: () => linkAction(box, close, err)}, t("linkTrakt")), err);
@@ -734,7 +736,7 @@
   const skelCards = (kind, n = 5) => h("div", {class: "hrow " + kind}, Array.from({length: n}, () => h("div", {class: "card " + kind + " sk"}, h("div", {class: "skel art"}), h("div", {class: "skel line"}), h("div", {class: "skel line s"}))));
   const skel = (hgt, n = 1) => Array.from({length: n}, () => { const s = h("div", {class: "skel"}); s.style.height = hgt + "px"; return s; });
   function errorBox(e, retry) {
-    return h("div", {class: "note"}, h("span", null, e?.relink ? t("relink") : t("loadFailed")), h("button", {type: "button", class: "btn sm", onclick: retry}, t("retry")));
+    return h("div", {class: "note"}, h("span", null, e?.relink ? t("err_relink") : t("loadFailed")), h("button", {type: "button", class: "btn sm", onclick: retry}, t("retry")));
   }
   function demoBanner() {
     if (data.mode() === "live") return null;
@@ -1138,7 +1140,7 @@
     const traktRow = h("button", {type: "button", class: "set-row", onclick: openTrakt}, h("span", null, t("trakt")), h("span", {"data-trakt-value": ""}, traktValue()));
     const syncRow = h("button", {type: "button", class: "set-row", onclick: async () => {
       if (!engine.linked()) { openTrakt(); return; }
-      try { await engine.flush(); await engine.pull(true); invalidate(); toast(engine.status().lastError || t("syncDone")); renderTab(); } catch { toast(t("syncFailed")); }
+      try { await engine.flush(); await engine.pull(true); invalidate(); toast(errorText(engine.status().lastError) || t("syncDone")); renderTab(); } catch { toast(t("syncFailed")); }
     }}, h("span", null, t("sync")), h("span", {"data-sync-value": ""}, syncValue()));
     const langName = () => langPref === "auto" || !I.LANGS.includes(langPref) ? t("auto") : I.NATIVE[langPref];
     const langRow = shell ? null : h("button", {type: "button", class: "set-row", onclick: openLanguage}, h("span", null, t("language")), h("span", null, langName()));
