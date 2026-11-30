@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const crypto = require("node:crypto");
+const fs = require("node:fs"), path = require("node:path");
 const L = require("../web/logic.js");
 const D = require("../web/data.js");
 
@@ -70,7 +71,7 @@ test("voorbeeldagenda: vandaag vier afleveringen, elke week gevuld", () => {
 });
 
 test("config.js: versie en build gelijk aan TrackVersion.xcconfig", () => {
-  const fs = require("node:fs"), path = require("node:path");
+
   const x = Object.fromEntries(fs.readFileSync(path.join(__dirname, "../TrackVersion.xcconfig"), "utf8").split("\n").map(l => l.match(/^\s*(\w+)\s*=\s*(\S+)/)).filter(Boolean).map(m => [m[1], m[2]]));
   const cfg = fs.readFileSync(path.join(__dirname, "../web/config.js"), "utf8");
   assert.ok(cfg.includes('version: "' + x.TRACK_VERSION + '"'), "version in web/config.js");
@@ -133,7 +134,7 @@ test("voorbeeldgegevens: verder kijken, kijklijst en agenda met films", async ()
 });
 
 test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () => {
-  const fs = require("node:fs"), path = require("node:path");
+
   const web = f => path.join(__dirname, "../web", f);
   const png = f => { const b = fs.readFileSync(web(f)); assert.equal(b.subarray(1, 4).toString(), "PNG", f); return {w: b.readUInt32BE(16), h: b.readUInt32BE(20), colorType: b[25]}; };
   for (const [f, n] of [["favicon-16.png", 16], ["favicon-32.png", 32], ["apple-touch-icon.png", 180], ["icon-192.png", 192], ["icon-512.png", 512], ["icon-512-maskable.png", 512]]) {
@@ -193,4 +194,24 @@ test("bingrIndex: gezien (films, series, afleveringen), nieuwste gebeurtenis win
   assert.equal(b.inLibrary({kind: "show", title: "Serie Drie", year: 2020, ids: {}}), true);   // alleen op titel (favoriet zonder tmdb)
   assert.equal(b.inLibrary({kind: "movie", title: "NPO 1", ids: {}}), false);
   assert.equal(L.bingrIndex(null, null), null);
+});
+
+test("Bingr-rood: exact #E50914 (licht #ff2a35 en #ff5a63), geen oude rood-tinten, AA-contrast", () => {
+  const css = fs.readFileSync(path.join(__dirname, "../web/track.css"), "utf8");
+  const v = n => new RegExp("--" + n + ":(#[0-9a-fA-F]{6})").exec(css)?.[1].toLowerCase();
+  assert.equal(v("accent"), "#e50914");
+  assert.equal(v("accent2"), "#ff2a35");
+  assert.equal(v("accent3"), "#ff5a63");
+  const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(x => x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+  assert.ok(ratio("#ffffff", "#e50914") >= 4.5, "witte tekst op Bingr-rood");
+  for (const bg of ["#090909", "#161617", "#1a1a1c", "#2a0b0e"]) {
+    assert.ok(ratio("#ff2a35", bg) >= 4.5, "accent2 op " + bg);
+    assert.ok(ratio("#ff5a63", bg) >= 4.5, "accent3 op " + bg);
+  }
+  assert.ok(ratio("#e50914", "#090909") >= 3, "Bingr-rood als vlak/rand op donker (UI-element, 3:1)");
+  for (const f of ["track.css", "app.js", "logic.js", "data.js", "index.html", "manifest.webmanifest"]) {
+    const txt = fs.readFileSync(path.join(__dirname, "../web", f), "utf8");
+    assert.ok(!/ff454f|ff6a72|ff8a91|ff9aa0|c4232d|255, ?69, ?79|255, ?106, ?114/i.test(txt), "oud rood in " + f);
+  }
 });
