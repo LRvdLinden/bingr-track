@@ -31,3 +31,20 @@ Tests: `node --test test/*.test.js` (draait ook in de workflow).
 ## Pakketten
 
 De repo is openbaar, dus bouwresultaten staan nooit onversleuteld op GitHub. De workflow *Mobile builds* levert alleen `Bingr-Track-Xcode-versleuteld` en `Bingr-Track-Android-versleuteld` als artefact: AES-256 met een willekeurige sleutel, die met de publieke sleutel `tools/track-builds.pub.pem` is ingepakt (`tools/seal_package.sh`). Ontsleutelen kan alleen met de private sleutel (niet in de repo): `tools/open_package.sh <private.pem> <naam>.enc <uitvoer>`. De workflow *Xcode-project* (handmatig, met een eenmalige publieke sleutel) levert het door XcodeGen gemaakte project versleuteld als annotaties, zoals in Bingr.
+
+## iOS-schil (native tabbalk)
+
+De iPhone- en iPad-app is een SwiftUI-schil (`Apple/`) om de webapp uit `web/`. De webapp wordt uit de bundel geladen met `?shell=ios`; in die modus verbergt de web zijn eigen onderbalk, zijbalk en profielknop en laat hij onderaan ruimte (`--shell-tabbar-h`, circa 110 px) en rechtsboven ruimte voor de native profielknop (30 pt avatar + chevron, 34 pt hoog).
+
+- Tabs: Vandaag, Agenda, Ontdekken, Lijsten (de webapp, via `location.hash` = `#vandaag`, `#agenda`, `#ontdekken`, `#lijsten`) en Instellingen (volledig native). Op iOS 26 en nieuwer tekent het systeem de tabbalk als Liquid Glass; daaronder (iOS 17 en 18) krijgt hij een Material-achtergrond.
+- Web naar schil, via `window.webkit.messageHandlers.bingr.postMessage(...)`:
+  - `{type:'tab', id}`: de web staat nu op een tab (de schil volgt).
+  - `{type:'profileMenu'}`: wordt genegeerd, de schil tekent het profielmenu zelf.
+  - `{type:'state', signedIn, account, profile, profiles, trakt, faceID, sync}`: wat de schil native toont. Meld hem bij het opstarten, bij elke wijziging en als antwoord op `shellCommand({cmd:'state'})`. Zonder `profile` (inloggen, "Wie kijkt er?", pincode) verbergt de schil de tabbalk en de profielknop.
+    - `profile` en elk element van `profiles`: `{id, name, emoji, color (0-9), image ('avatars/kidNN.png'), photo ('data:image/jpeg;base64,…'), kids, locked}`.
+    - `trakt`: `{status: 'loading'|'unlinked'|'linked'|'relink'|'bingr'|'unavailable', username, canLink}`.
+    - `faceID`: `{enabled}`. `sync`: `{lastSync (ms sinds epoch), pending, error}`. `account`: een korte weergavenaam of e-mailadres van het Bingr-account.
+- Schil naar web: `window.shellCommand({cmd, ...})` met `cmd` = `state`, `switchProfile` (`id`), `chooseProfile`, `logout`, `traktLink`, `traktUnlink`, `faceID` (`enable`) of `sync`. Bestaat de functie niet, dan gebeurt er niets.
+- Trakt: de web start de aanvraag zoals voorheen met `native("open", {url})`; de schil opent een Trakt-autorisatie met redirect `bingrtrack://oauth/trakt` in een `ASWebAuthenticationSession` en geeft het antwoord aan `window.oauth(url)`.
+- Beoordelingsvraag (`requestReview`): de eerste keer 4 uur na het eerste gebruik op dit toestel, daarna hooguit een keer per week, een paar seconden na het openen en alleen met een gekozen profiel (niet bij inloggen, profielkeuze, pincode of vergrendeling).
+- Teksten staan in `Apple/Localizable.xcstrings` (NL en EN).
