@@ -209,8 +209,13 @@
   }
   const unique = (items, key = x => x.kind + ":" + (x.ids?.trakt || x.ids?.demo || x.title)) => { const seen = new Set(); return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
+  // taal in de browser: Nederlands zodra het ergens in de talenlijst staat, anders de eerste ondersteunde taal, anders Engels
+  function pickLang(codes, resolve) {
+    const found = (codes || []).map(resolve).filter(Boolean);
+    return found.includes("nl") ? "nl" : (found[0] || "en");
+  }
   const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle,
     verifyPin, duration,
-    dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique};
+    dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique, pickLang};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

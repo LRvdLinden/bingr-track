@@ -57,8 +57,8 @@
 
   // ---------- taal en opmaak ----------
   let langPref = store.get("track.lang") || "auto";
-  // taal: in de schil de taal van het apparaat (?lang=xx van de schil, anders navigator.language); in de browser de keuze in Instellingen, anders de browsertaal
-  const autoLang = () => I.resolve(query.get("lang")) || [...(navigator.languages || []), navigator.language].map(I.resolve).find(Boolean) || "en";
+  // taal: in de schil de taal van het apparaat (?lang=xx van de schil, anders navigator.language); in de browser de keuze in Instellingen, anders Nederlands als dat in de talenlijst van de browser staat, anders de eerste ondersteunde browsertaal, anders Engels
+  const autoLang = () => I.resolve(query.get("lang")) || L.pickLang([...(navigator.languages || []), navigator.language], I.resolve);
   function applyLang() {
     const l = shell ? autoLang() : (I.LANGS.includes(langPref) ? langPref : autoLang());
     I.setLang(l);
@@ -1198,10 +1198,13 @@
     const langRow = shell ? null : h("button", {type: "button", class: "set-row", onclick: openLanguage}, h("span", null, t("language")), h("span", null, langName()));
     root.append(h("div", {class: "group"}, bingrRow, traktRow, syncRow, ...(langRow ? [langRow] : []), onbRow));
     root.append(h("div", {class: "set-label"}, t("discoverSection")));
-    root.append(ext("https://lrvdlinden.app", {class: "moreapps"}, h("div", {class: "logo"}, "LR", h("i")),
+    root.append(ext("https://apps.apple.com/nl/app/bingr/id6821401598", {class: "moreapps"}, h("div", {class: "logo"}, "LR", h("i")),
       h("div", {class: "txt"}, h("b", null, t("moreApps")), h("span", null, t("moreAppsSub"))), h("div", {class: "go"}, t("view"))));
-    root.append(h("div", {class: "group"}, ext("https://support.bingr.online/", {class: "set-row"}, h("span", null, t("support")), h("span", null, "›")),
-      h("div", {class: "set-row"}, h("span", null, t("version")), h("span", null, (C.version || "1.0.0") + " (" + (C.build || "1") + ")"))));
+    root.append(h("div", {class: "group"},
+      ext("https://bingr.online/privacy.html", {class: "set-row"}, h("span", null, t("privacy")), h("span", null, "›")),
+      ext("https://bingr.online/changelog/", {class: "set-row"}, h("span", null, t("whatsNew")), h("span", null, "›")),
+      ext("https://support.bingr.online/", {class: "set-row"}, h("span", null, t("support")), h("span", null, "›"))));
+    root.append(h("div", {class: "app-info"}, h("div", null, t("version") + ": " + (C.version || "1.0.0") + " (" + (C.build || "1") + ")"), h("div", null, "© " + new Date().getFullYear() + " BingrTrack")));
     root.append(demoBanner());
   }
 

@@ -20,6 +20,8 @@
     <string name="row_sync">同步</string>
     <string name="row_support">支持</string>
     <string name="row_version">版本</string>
+    <string name="row_privacy">隐私政策</string>
+    <string name="row_whats_new">新功能</string>
     <string name="row_profile">个人资料</string>
     <string name="status_connected">已连接</string>
     <string name="status_signed_out">未登录</string>

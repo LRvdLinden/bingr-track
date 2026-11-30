@@ -20,6 +20,8 @@
     <string name="row_sync">Synchronisatie</string>
     <string name="row_support">Support</string>
     <string name="row_version">Versie</string>
+    <string name="row_privacy">Privacyverklaring</string>
+    <string name="row_whats_new">Wat is nieuw</string>
     <string name="row_profile">Profiel</string>
     <string name="status_connected">Verbonden</string>
     <string name="status_signed_out">Niet ingelogd</string>

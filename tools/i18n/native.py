@@ -32,7 +32,7 @@ ANDROID = [
 ("app_name","n","app_name"),("tab_today","w","today"),("tab_calendar","w","agenda"),("tab_discover","w","discover"),("tab_lists","w","lists"),("tab_settings","w","settings"),
 ("profile_menu","w","profileMenu"),("menu_switch_profile","w","switchProfile"),("menu_manage_profiles","w","manageProfiles"),("menu_settings","w","settings"),("menu_account","w","accountMenu"),
 ("menu_support","w","support"),("menu_sign_out","w","logOut"),("sign_out_title","n","sign_out_title"),("cancel","w","cancel"),("back","w","back"),
-("row_account","w","account"),("row_trakt","w","trakt"),("row_sync","w","sync"),("row_support","w","support"),("row_version","w","version"),("row_profile","n","row_profile"),
+("row_account","w","account"),("row_trakt","w","trakt"),("row_sync","w","sync"),("row_support","w","support"),("row_version","w","version"),("row_privacy","w","privacy"),("row_whats_new","w","whatsNew"),("row_profile","n","row_profile"),
 ("status_connected","w","connected"),("status_signed_out","n","status_signed_out"),("trakt_checking","n","trakt_checking"),("trakt_not_linked","n","trakt_not_linked"),("trakt_unavailable","n","trakt_unavailable"),
 ("trakt_linked","w","linked"),("trakt_via_bingr","n","trakt_via_bingr"),
 ("sync_never","w","never"),("sync_just_now","w","justNow"),("sync_pending","n","sync_pending"),("sync_error","n","sync_error"),("account_manage","n","account_manage"),("section_discover","w","discover"),
@@ -46,7 +46,7 @@ APPLE = [
 ("Niet ingelogd","n","status_signed_out"),("Trakt","w","trakt"),("Controleren…","n","trakt_checking"),("Niet gekoppeld, koppel in Bingr","n","trakt_not_linked"),("Niet beschikbaar","n","trakt_unavailable"),
 ("Gekoppeld","w","linked"),("Via Bingr gekoppeld","n","trakt_via_bingr"),
 ("Face ID","n","face_id"),("Niet beschikbaar op dit toestel","n","face_unavailable"),("Synchronisatie","w","sync"),
-("Tik om nu te synchroniseren","n","tap_sync"),("%lld wachten","n","sync_pending"),("Fout","n","sync_error"),("Zojuist","w","justNow"),("Nog niet","w","never"),("Versie","w","version"),
+("Tik om nu te synchroniseren","n","tap_sync"),("%lld wachten","n","sync_pending"),("Fout","n","sync_error"),("Zojuist","w","justNow"),("Nog niet","w","never"),("Versie","w","version"),("Privacyverklaring","w","privacy"),("Wat is nieuw","w","whatsNew"),
 ("Profiel","n","row_profile"),("Account beheren op bingr.online","n","account_manage"),("Meer apps van de ontwikkelaar","w","moreApps"),("Apps voor iPhone, iPad, Apple TV en Homey","w","moreAppsSub"),("Bekijk","w","view"),
 ]
 INFOPLIST = [("CFBundleDisplayName","n","app_name"),("NSFaceIDUsageDescription","n","faceid_usage")]

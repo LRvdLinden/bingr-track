@@ -20,6 +20,8 @@
     <string name="row_sync">Sincronização</string>
     <string name="row_support">Suporte</string>
     <string name="row_version">Versão</string>
+    <string name="row_privacy">Política de privacidade</string>
+    <string name="row_whats_new">Novidades</string>
     <string name="row_profile">Perfil</string>
     <string name="status_connected">Ligado</string>
     <string name="status_signed_out">Sem sessão iniciada</string>

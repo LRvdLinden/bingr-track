@@ -204,3 +204,12 @@ test("Geen eigen Trakt-koppelflow meer in Track (koppelen en ontkoppelen alleen 
     assert.ok(!/oauth\/authorize|oauth\/device|oauth\/revoke|code_verifier|pkce|bingrTrackOAuth|track\.oauth|startOAuth|startDevice|completeOAuth|linkAction|"linkTrakt"|"unlink"/i.test(txt), "koppelflow gevonden in " + f);
   }
 });
+
+test("browsertaal: Nederlands wint zodra het in de lijst staat, anders de eerste ondersteunde taal, anders Engels", () => {
+  const resolve = c => ({nl: "nl", "nl-NL": "nl", en: "en", "en-US": "en", de: "de"})[c] || null;
+  assert.equal(L.pickLang(["en-US", "nl-NL"], resolve), "nl");
+  assert.equal(L.pickLang(["en-US", "en"], resolve), "en");
+  assert.equal(L.pickLang(["xx", "de"], resolve), "de");
+  assert.equal(L.pickLang(["xx"], resolve), "en");
+  assert.equal(L.pickLang([], resolve), "en");
+});

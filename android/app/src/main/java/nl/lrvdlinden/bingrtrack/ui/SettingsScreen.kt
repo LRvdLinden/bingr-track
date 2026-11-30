@@ -53,6 +53,8 @@ class SettingsActions(
 
 const val BINGR_URL = "https://bingr.online"
 const val SUPPORT_URL = "https://support.bingr.online/"
+const val PRIVACY_URL = "https://bingr.online/privacy.html"
+const val CHANGELOG_URL = "https://bingr.online/changelog/"
 
 /**
  * Het native tabblad Instellingen: Bingr-account, Trakt, Synchronisatie, Meer apps van de ontwikkelaar, Support en Versie.
@@ -89,10 +91,18 @@ fun SettingsScreen(bottomInset: Dp, actions: SettingsActions) {
         )
         MoreAppsCard(onOpen = { actions.openUrl(DEV_APPS_URL) })
         SettingsCard {
-            Row1(stringResource(R.string.row_support), "›") { actions.openUrl(SUPPORT_URL) }
+            Row1(stringResource(R.string.row_privacy), "›") { actions.openUrl(PRIVACY_URL) }
             SettingsDivider()
-            Row1(stringResource(R.string.row_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+            Row1(stringResource(R.string.row_whats_new), "›") { actions.openUrl(CHANGELOG_URL) }
+            SettingsDivider()
+            Row1(stringResource(R.string.row_support), "›") { actions.openUrl(SUPPORT_URL) }
         }
+        // Info-footer: versie, build en copyright (huidig jaar), helemaal onderaan
+        Text(
+            "${stringResource(R.string.row_version)}: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})\n© ${java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)} ${stringResource(R.string.app_name)}",
+            color = TrackColors.CardValue, fontSize = 14.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)
+        )
     }
 }
 

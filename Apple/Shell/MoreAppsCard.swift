@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// Huisstijl van lrvdlinden.app: accentblauw, inkt, vlak, lijn en gedempte tekst (de app is altijd donker).
+/// Huisstijl van de ontwikkelaar: accentblauw, inkt, vlak, lijn en gedempte tekst (de app is altijd donker).
 enum LRBrand {
-    static let url = URL(string: "https://lrvdlinden.app")!
+    /// De kaart linkt naar de App Store, nooit naar de eigen website van de ontwikkelaar (geen domein in de app).
+    static let url = URL(string: "https://apps.apple.com/nl/app/bingr/id6821401598")!
     static let accent = Color(hex: 0x8A9DFF)
     static let onAccent = Color(hex: 0x0D1018)
     static let muted = Color(hex: 0x98A0B3)
@@ -13,7 +14,7 @@ enum LRBrand {
     static let logoDot = Color(red: 0x4C / 255, green: 0x6B / 255, blue: 0xFF / 255)
 }
 
-/// Het "LR"-logo van lrvdlinden.app, natief getekend (ontwerpraster 512 × 512).
+/// Het "LR"-logo van de ontwikkelaar, natief getekend (ontwerpraster 512 × 512).
 struct LRLogo: View {
     var size: CGFloat = 60
 
@@ -47,7 +48,7 @@ struct LRLogo: View {
 }
 
 /// Kaart "Meer apps van de ontwikkelaar" (zelfde als in Bingr): LR-logo, titel, ondertitel en de knop "Bekijk".
-/// De hele kaart is één link naar https://lrvdlinden.app.
+/// De hele kaart is één link naar de App Store (zie LRBrand.url).
 struct MoreAppsCard: View {
     @ScaledMetric(relativeTo: .body) private var logoSize: CGFloat = 60
 
@@ -56,7 +57,6 @@ struct MoreAppsCard: View {
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Meer apps van de ontwikkelaar") + Text(". ") + Text("Apps voor iPhone, iPad, Apple TV en Homey"))
-            .accessibilityHint(Text(verbatim: "lrvdlinden.app"))
             .accessibilityAddTraits(.isLink)
     }
 
