@@ -1,6 +1,6 @@
 "use strict";
 /*
- * Trakt-motor voor Bingr Track: sessie met verversen, een blijvende wachtrij voor schrijfacties en periodiek ophalen.
+ * Trakt-motor voor BingrTrack: sessie met verversen, een blijvende wachtrij voor schrijfacties en periodiek ophalen.
  * Geen DOM, geen netwerk of opslag van zichzelf: alles komt binnen via `deps`, zodat het in Node te testen is.
  *
  * Regels (uit het Bingr-onderzoek naar Trakt):

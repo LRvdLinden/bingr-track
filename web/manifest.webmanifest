@@ -1,6 +1,6 @@
 {
- "name": "Bingr Track",
- "short_name": "Track",
+ "name": "BingrTrack",
+ "short_name": "BingrTrack",
  "start_url": "/",
  "scope": "/",
  "display": "standalone",

@@ -31,8 +31,9 @@ with sync_playwright() as p:
     BTRAKT = {"mode": "none"}   # Trakt-koppeling in het Bingr-account: linked | expired | none
     PUTS = []                      # put_state-aanroepen naar Bingr (sectie, data)
     log = []   # alle verzoeken naar Supabase, Trakt, TMDB en title-meta (voor de poortcontrole)
-    SEED = "localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'a@b.c'}})); localStorage.setItem('track.bingr.profile','p1');" % UID
-    DEMO = "window.TRACK_TEST_DEMO = true;"
+    SEED = "localStorage.setItem('track.onboarded','1'); localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'a@b.c'}})); localStorage.setItem('track.bingr.profile','p1');" % UID
+    ONB = "localStorage.setItem('track.onboarded','1');"   # onboarding al gezien (eerste-start-test hieronder zet dit niet)
+    DEMO = "window.TRACK_TEST_DEMO = true;" + ONB
     CFG2 = "window.TRACK_CONFIG={traktClientId:'',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
     def supa(route):
         r = route.request; h = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
@@ -124,7 +125,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{out}/d-vandaag.png")
     check(pg.locator(".side").is_visible() and not pg.locator(".tabbar").is_visible(), "zijbalk zichtbaar, onderbalk verborgen >= 900px")
     sb = pg.locator(".side").bounding_box(); check(sb["width"] == 232, f"zijbalk 232px ({sb['width']})")
-    check("BINGR" in pg.locator(".side .brand").inner_text() and "track" in pg.locator(".side .brand").inner_text(), "wordmerk BINGR track")
+    check(pg.locator(".side .brand").inner_text().replace("\n", "") == "BingrTrack", "wordmerk BingrTrack")
     for tab in ["agenda", "ontdekken", "lijsten", "instellingen"]:
         pg.click(f'.side a[data-tab="{tab}"]'); pg.wait_for_timeout(600); pg.screenshot(path=f"{out}/d-{tab}.png")
     pg.click('.side a[data-tab="lijsten"]')
@@ -397,8 +398,8 @@ with sync_playwright() as p:
         body = API.get(path)
         if body is None and path.startswith("/shows/trending"): body = API["/shows/trending"]
         route.fulfill(status=200 if body is not None else 404, headers=h, content_type="application/json", body=json.dumps(body if body is not None else {}))
-    def live_page(w, h, url="", seed=True):
-        ctx = b.new_context(viewport={"width": w, "height": h}, locale="nl-NL")
+    def live_page(w, h, url="", seed=True, onb=False, locale="nl-NL", down=False):
+        ctx = b.new_context(viewport={"width": w, "height": h}, locale=locale)
         pg = ctx.new_page(); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
         def other(r):
@@ -410,11 +411,14 @@ with sync_playwright() as p:
                 return r.fulfill(status=200, headers=hd, content_type="application/json", body=json.dumps({"poster": "/p1.jpg", "backdrop": "/b1.jpg", "overview": {"nl": "Omschrijving."}}))
             if "supabase.co" in u: return supa(r)
             return r.continue_() if u.startswith(base) else r.abort()
-        pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else trakt(r) if ("api.trakt.tv" in r.request.url or "auth.trakt.tv" in r.request.url) else other(r))
+        pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else (r.abort() if down else trakt(r)) if ("api.trakt.tv" in r.request.url or "auth.trakt.tv" in r.request.url) else other(r))
         pg.add_init_script(SEED)
+        if onb: pg.add_init_script("if (!sessionStorage.getItem('t.once')) { sessionStorage.setItem('t.once','1'); localStorage.removeItem('track.onboarded'); localStorage.removeItem('track.bingr.session'); }")   # eerste start; bij herladen blijft de vlag
         if seed:
             pg.add_init_script("localStorage.setItem('track.v2." + UID + ".p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")
-        pg.goto(base + url); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(1100)
+        pg.goto(base + url)
+        if onb: return pg, errs
+        pg.wait_for_selector(".page .top"); pg.wait_for_timeout(1100)
         return pg, errs
     BTRAKT["mode"] = "linked"
     pg, errs = live_page(390, 844)
@@ -476,6 +480,64 @@ with sync_playwright() as p:
     check("Niet gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "bingr: zonder koppeling in Bingr staat Track op niet gekoppeld")
     check(not [1 for sec, d in PUTS if d and d.get("trakt") is None], "bingr: Track schrijft nooit trakt:null naar Bingr")
     check(not errs, "bingr: geen scriptfouten (niet gekoppeld): " + "; ".join(errs[:3]))
+    # ---- onboarding: eerste start, overslaan, taal, offline-terugval ----
+    BTRAKT["mode"] = "none"
+    pg, errs = live_page(390, 844, "", seed=False, onb=True)
+    pg.wait_for_selector(".onb-splash"); pg.screenshot(path=f"{out}/m-onb-splash.png")
+    check("BingrTrack" in pg.locator(".onb-splash").inner_text().replace("\n", ""), "onboarding: splash toont BingrTrack")
+    pg.wait_for_selector(".onb-page.p1 .onb-btn.primary", timeout=4000)
+    check(pg.locator(".onb-splash").count() == 0, "onboarding: splash verdwijnt na 1,5 seconde")
+    pg.wait_for_timeout(1500)
+    check(pg.locator(".onb-page.p1 .onb-cover").count() == 3, "onboarding: Welkom 1 heeft drie coverkaarten")
+    check(pg.locator(".onb-page.p1 .onb-cover img").count() >= 1, "onboarding: echte cover van de populairste serie geladen tijdens het draaien")
+    check("De metgezel van Bingr" in pg.locator(".onb-page.p1").inner_text(), "onboarding: Nederlands volgt het apparaat")
+    pg.screenshot(path=f"{out}/m-onb-1.png")
+    pg.click(".onb-page.p1 .onb-btn.primary"); pg.wait_for_timeout(500)
+    check(pg.locator(".onb-page.p2").is_visible() and "Voorbeeld" in pg.locator(".onb-page.p2").inner_text() and "Trendserie" in pg.locator(".onb-page.p2").inner_text(), "onboarding: Welkom 2 toont dezelfde titels, gemarkeerd als voorbeeld")
+    pg.screenshot(path=f"{out}/m-onb-2.png")
+    pg.click(".onb-page.p2 .onb-btn.primary"); pg.wait_for_timeout(500)
+    join = pg.locator(".onb-page.p3 a.onb-btn.primary")
+    check(join.get_attribute("href") == "https://trakt.tv/auth/join", "onboarding: Welkom 3 opent trakt.tv/auth/join")
+    pg.screenshot(path=f"{out}/m-onb-3.png")
+    pg.click(".onb-page.p3 button.onb-btn"); pg.wait_for_timeout(500)
+    check(pg.locator(".onb-page.p4 a.onb-btn.primary").get_attribute("href") == "https://bingr.online/account/" and pg.locator(".onb-page.p4 .onb-step").count() == 3, "onboarding: Welkom 4 met drie stappen en Open Bingr")
+    pg.screenshot(path=f"{out}/m-onb-4.png")
+    pg.click(".onb-page.p4 button.onb-btn"); pg.wait_for_selector(".gate")
+    check(pg.locator(".onb").count() == 0 and "Inloggen met Bingr" in pg.locator(".gate").inner_text(), "onboarding: Later gaat naar Inloggen met Bingr")
+    pg.screenshot(path=f"{out}/m-onb-login.png")
+    check(pg.evaluate("localStorage.getItem('track.onboarded')") == "1", "onboarding: vlag gezet na afronden")
+    pg.reload(); pg.wait_for_selector(".gate, .page .top"); pg.wait_for_timeout(500)
+    check(pg.locator(".onb").count() == 0, "onboarding: niet opnieuw bij de volgende start")
+    check(not errs, "onboarding: geen scriptfouten: " + "; ".join(errs[:3]))
+    # overslaan en opnieuw bekijken via Instellingen
+    pg, errs = live_page(390, 844, "", seed=False, onb=True)
+    pg.wait_for_selector(".onb-page.p1 .onb-skip", timeout=4000); pg.click(".onb-page.p1 .onb-skip"); pg.wait_for_selector(".gate")
+    check(pg.evaluate("localStorage.getItem('track.onboarded')") == "1" and pg.locator(".onb").count() == 0, "onboarding: Overslaan sluit af en onthoudt dat")
+    BTRAKT["mode"] = "linked"
+    pg, errs = live_page(390, 844, "#instellingen")
+    pg.click('.set-row:has-text("Introductie opnieuw bekijken")'); pg.wait_for_selector(".onb-page.p1")
+    check(pg.locator(".onb-splash").count() == 0, "onboarding: opnieuw bekijken slaat de splash over")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
+    check(pg.locator(".onb").count() == 0 and pg.locator(".page .top").count() == 1, "onboarding: opnieuw bekijken sluit terug naar Instellingen")
+    # taal volgt het apparaat
+    BTRAKT["mode"] = "none"
+    for loc, want in [("de-DE", "Der Begleiter von Bingr"), ("ar-EG", "رفيق Bingr"), ("zh-CN", "Bingr 的伙伴")]:
+        pg, errs = live_page(390, 844, "", seed=False, onb=True, locale=loc)
+        pg.wait_for_selector(".onb-page.p1", timeout=4000)
+        check(want in pg.locator(".onb-page.p1").inner_text(), f"onboarding: taal {loc}")
+        if loc == "ar-EG":
+            check(pg.evaluate("document.documentElement.dir") == "rtl", "onboarding: Arabisch loopt van rechts naar links")
+            pg.click(".onb-page.p1 .onb-btn.primary"); pg.wait_for_timeout(500)
+            check(pg.locator(".onb-page.p2").is_visible(), "onboarding: Volgende werkt ook rechts-naar-links")
+    # offline: neutrale verloopkaarten, geen kapotte afbeeldingen, flow blijft werken
+    pg, errs = live_page(390, 844, "", seed=False, onb=True, down=True)
+    pg.wait_for_selector(".onb-page.p1", timeout=4000); pg.wait_for_timeout(1500)
+    check(pg.locator(".onb-page.p1 .onb-cover").count() == 3 and pg.locator(".onb-page.p1 .onb-cover img").count() == 0, "onboarding offline: drie neutrale verloopkaarten zonder afbeeldingen")
+    pg.screenshot(path=f"{out}/m-onb-offline.png")
+    pg.click(".onb-page.p1 .onb-btn.primary"); pg.wait_for_timeout(500)
+    check(pg.locator(".onb-page.p2").is_visible() and "Trendserie" not in pg.locator(".onb-page.p2").inner_text(), "onboarding offline: Welkom 2 werkt zonder titels")
+    pg.click(".onb-page.p2 .onb-skip"); pg.wait_for_selector(".gate")
+    check(not errs, "onboarding offline: geen scriptfouten: " + "; ".join(errs[:3]))
     b.close()
 print("\nGeslaagd" if not fails else f"\n{len(fails)} fout(en)")
 sys.exit(1 if fails else 0)

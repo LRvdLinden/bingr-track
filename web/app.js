@@ -1,5 +1,5 @@
 "use strict";
-/* Bingr Track: de app zelf (tabs, schermen, profielwissel, Trakt koppelen). Schil-contract: zie docs/SHELL.md. */
+/* BingrTrack: de app zelf (tabs, schermen, profielwissel, Trakt koppelen). Schil-contract: zie docs/SHELL.md. */
 (() => {
   const C = window.TRACK_CONFIG || {};
   const L = window.TrackLogic;
@@ -494,7 +494,7 @@
     if (!shell) return;
     clearTimeout(stateTimer);
     stateTimer = setTimeout(() => {
-      const gated = S.gated || Boolean(layer.querySelector(".picker,.gate")), st = engine.status();
+      const gated = S.gated || Boolean(layer.querySelector(".picker,.gate,.onb")), st = engine.status();
       const msg = {signedIn: Boolean(bingr.session), account: bingr.session?.user?.email || "", profile: !gated && S.profile ? shellProfile(S.profile) : null,
         profiles: (S.profiles || []).slice(0, 20).map(shellProfile), trakt: {status: traktState(), username: "", canLink: false},
         sync: {lastSync: st.lastSync || 0, pending: st.pending || 0, error: errorText(st.lastError)}};
@@ -562,10 +562,10 @@
     document.getElementById("side")?.replaceChildren(); document.getElementById("tabbar")?.replaceChildren();
     layer.replaceChildren();
     const view = h("div", {class: "gate", role: "dialog", "aria-modal": "true", "aria-label": t("login")});
-    const box = h("div", {class: "gate-box"}, h("div", {class: "brand big"}, h("b", null, "BINGR"), h("span", null, "track")), h("h2", null, t("login")), h("p", {class: "facts"}, t("gateText")),
+    const box = h("div", {class: "gate-box"}, h("img", {class: "gate-icon", src: "icon-192.png", alt: "BingrTrack", width: "72", height: "72"}), h("h2", null, t("onbLoginTitle")), h("p", {class: "facts"}, t("onbLoginText")),
       o.error ? h("p", {class: "err", role: "alert"}, o.error) : null);
     if (o.retry) box.append(h("button", {type: "button", class: "btn ghost", onclick: () => location.reload()}, t("retry")));
-    box.append(loginForm(async () => { view.remove(); await afterLogin(); }));
+    box.append(loginForm(async () => { view.remove(); await afterLogin(); }), h("p", {class: "gate-note"}, t("onbLoginNote")));
     view.append(box); layer.append(view);
     box.querySelector("input")?.focus();
     reportState();
@@ -1189,13 +1189,14 @@
     root.append(topBar({title: t("settings"), seg: false}));
     const bingrRow = h("button", {type: "button", class: "set-row", onclick: openAccount}, h("span", null, t("account")), h("span", null, bingr.session ? t("connected") : t("notConnected")));
     const traktRow = h("button", {type: "button", class: "set-row", onclick: openTrakt}, h("span", null, t("trakt")), h("span", {"data-trakt-value": ""}, traktValue()));
+    const onbRow = h("button", {type: "button", class: "set-row", onclick: replayOnboarding}, h("span", null, t("onbReplay")), h("span", null, "›"));
     const syncRow = h("button", {type: "button", class: "set-row", onclick: async () => {
       if (!engine.linked()) { openTrakt(); return; }
       try { await engine.flush(); await engine.pull(true); invalidate(); toast(errorText(engine.status().lastError) || t("syncDone")); renderTab(); } catch { toast(t("syncFailed")); }
     }}, h("span", null, t("sync")), h("span", {"data-sync-value": ""}, syncValue()));
     const langName = () => langPref === "auto" || !I.LANGS.includes(langPref) ? t("auto") : I.NATIVE[langPref];
     const langRow = shell ? null : h("button", {type: "button", class: "set-row", onclick: openLanguage}, h("span", null, t("language")), h("span", null, langName()));
-    root.append(h("div", {class: "group"}, bingrRow, traktRow, syncRow, ...(langRow ? [langRow] : [])));
+    root.append(h("div", {class: "group"}, bingrRow, traktRow, syncRow, ...(langRow ? [langRow] : []), onbRow));
     root.append(h("div", {class: "set-label"}, t("discoverSection")));
     root.append(ext("https://lrvdlinden.app", {class: "moreapps"}, h("div", {class: "logo"}, "LR", h("i")),
       h("div", {class: "txt"}, h("b", null, t("moreApps")), h("span", null, t("moreAppsSub"))), h("div", {class: "go"}, t("view"))));
@@ -1224,7 +1225,7 @@
     const sub = (tab, id, key) => h("a", {class: "s-sub", href: "#" + tab + "/" + id, "data-nav": tab + "/" + id}, t(key));
     const kbd = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K";
     side.replaceChildren(
-      h("a", {class: "brand", href: "#vandaag", "aria-label": "Bingr Track"}, h("b", null, "BINGR"), h("span", null, "track")),
+      h("a", {class: "brand", href: "#vandaag", "aria-label": "BingrTrack"}, h("b", null, "Bingr"), h("span", null, "Track")),
       h("a", {class: "s-head s-search", href: "#ontdekken/zoeken", "data-nav": "ontdekken/zoeken"}, icon("search", 20, 2), h("span", null, t("search")), h("kbd", {class: "kbd"}, kbd)),
       ...SIDE_GROUPS.map(([tab, key, ic, subs]) => h("div", {class: "s-group"}, h("a", {class: "s-head", href: "#" + tab, "data-tab": tab, "data-nav": tab}, icon(ic, 20, 2), h("span", null, t(key))), subs.map(([id, k]) => sub(tab, id, k)))),
       h("div", {class: "s-spacer"}),
@@ -1255,7 +1256,7 @@
     const y = window.scrollY;
     main.replaceChildren(root);
     PAGES[S.tab](root, rev);
-    document.title = t(TITLES[S.tab]) + " · Bingr Track";
+    document.title = t(TITLES[S.tab]) + " · BingrTrack";
     markNav();
     if (y && !S.sub) window.scrollTo(0, y);
   }
@@ -1298,6 +1299,23 @@
   };
 
   // ---------- starten ----------
+  // ---------- onboarding (eerste start; opnieuw te openen via Instellingen) ----------
+  /** Covers van de 3 populairste series (Trakt trending + titelafbeelding via Bingr/TMDB), 12 uur gecached; offline of bij een fout: leeg (verloopkaarten). */
+  async function onbCovers() {
+    const kv = ratingsKV(), hit = kv.get("onb:top3");
+    if (hit && Date.now() - hit.at < 12 * 3600000 && Array.isArray(hit.v)) return hit.v;
+    const limit = ms => new Promise((_, no) => setTimeout(() => no(new Error("time-out")), ms));
+    try {
+      const shows = await Promise.race([data.topShows(3), limit(5000)]);
+      const out = await Promise.race([Promise.all(shows.map(async it => { const m = await pool(() => bingr.titleMeta(it)); return {title: it.title, poster: tmdbArt(m?.poster, "w342")}; })), limit(6000)]);
+      if (out.some(x => x.poster)) kv.set("onb:top3", {at: Date.now(), v: out});
+      return out;
+    } catch { return hit?.v || []; }   // netwerkfout: eventueel de oude cache, anders neutrale kaarten
+  }
+  const onboarding = TrackOnboarding.create({h, t: (...a) => t(...a), ext, store, mount: layer, covers: onbCovers,
+    traktJoinURL: "https://trakt.tv/auth/join", bingrURL: "https://bingr.online/account/"});
+  async function replayOnboarding() { S.gated = true; reportState(); try { await onboarding.run({replay: true}); } finally { S.gated = false; reportState(); } }
+
   async function boot() {
     applyLang();
     if (hasBridge()) {   // de schil kent de Bingr-configuratie, het Trakt-client-ID en Face ID
@@ -1311,6 +1329,7 @@
     }
     S.gated = true; document.documentElement.dataset.gate = "1";
     renderChrome();
+    if (!onboarding.seen()) await onboarding.run();   // eerste start: splash, vier welkomstpagina's, dan inloggen
     { const [id, sub = ""] = (location.hash || "").slice(1).split("?")[0].split("/"); S.tab = TABS.includes(id) ? id : "vandaag"; S.sub = sub; }
     if (!bingr.session && faceID.enabled && hasBridge()) { try { const tok = await native("readFaceID"); if (tok) await bingr.restore(tok); } catch { /* geen Face ID */ } }
     // Pas na een geldige Bingr-sessie worden profielen, Trakt of afbeeldingen geladen.
