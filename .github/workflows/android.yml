@@ -47,7 +47,7 @@ jobs:
       - name: Release-APK bouwen (zonder handtekening)
         working-directory: android
         run: gradle --no-daemon assembleRelease
-      - name: Tekenen met de vaste Bingr Track-sleutel
+      - name: Tekenen met de vaste BingrTrack-sleutel
         id: sign
         env:
           APK_KEY: ${{ secrets.APK_KEY }}
@@ -94,7 +94,7 @@ jobs:
             fi
           fi
           echo "signed=true" >> "$GITHUB_OUTPUT"
-          printf 'Bingr Track Android certificaat SHA-256: %s\n' "$fingerprint"
+          printf 'BingrTrack Android certificaat SHA-256: %s\n' "$fingerprint"
       - name: Versie, applicationId en SDK controleren
         if: steps.sign.outputs.signed == 'true'
         run: |
@@ -123,7 +123,7 @@ jobs:
           V=$(awk '$1 == "TRACK_VERSION" {print $3}' TrackVersion.xcconfig); B=$(awk '$1 == "TRACK_BUILD" {print $3}' TrackVersion.xcconfig)
           mkdir -p "$RUNNER_TEMP/pkg"
           cp Bingr-Track-Android.apk "$RUNNER_TEMP/pkg/Bingr-Track-$V-build$B.apk"
-          echo "Bingr Track voor Android $V, build $B." > "$RUNNER_TEMP/pkg/notes.md"
+          echo "BingrTrack voor Android $V, build $B." > "$RUNNER_TEMP/pkg/notes.md"
           GIT_TERMINAL_PROMPT=0 git clone -q --depth 1 https://github.com/LRvdLinden/bingr-beheer.git "$RUNNER_TEMP/beheer" 2>/dev/null \
             || { echo "::error::bingr-beheer niet op te halen."; exit 1; }
           TOKEN="$TOKEN" "$RUNNER_TEMP/beheer/tools/seal_build.sh" "$PLATFORM" "$RUNNER_TEMP/pkg/Bingr-Track-$V-build$B.apk" "$V" "$B" "$RUNNER_TEMP/pkg/notes.md"

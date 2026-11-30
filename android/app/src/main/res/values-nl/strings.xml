@@ -38,7 +38,7 @@
     <string name="more_apps_subtitle">Apps voor iPhone, iPad, Apple TV en Homey</string>
     <string name="more_apps_view">Bekijk</string>
     <string name="offline_title">Geen verbinding</string>
-    <string name="offline_body">Bingr Track heeft een internetverbinding nodig om je lijsten en agenda te tonen.</string>
+    <string name="offline_body">BingrTrack heeft een internetverbinding nodig om je lijsten en agenda te tonen.</string>
     <string name="retry">Opnieuw proberen</string>
     <string name="no_browser">Geen browser beschikbaar.</string>
 </resources>
