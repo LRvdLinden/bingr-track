@@ -153,3 +153,44 @@ test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () =>
   const src = fs.readFileSync(path.join(__dirname, "../Apple/Assets.xcassets/AppIcon.appiconset/icon.png"));
   assert.equal(src.readUInt32BE(16), 1024, "bron: het 1024px-app-icoon");
 });
+
+test("parseRatings: score, stemmen, verdeling en externe bronnen; null verdwijnt", () => {
+  const r = L.parseRatings(require("./ratings_nocturne.json"));   // echte Trakt-respons (shows/nocturne/ratings?extended=all)
+  assert.equal(r.score, 8.5); assert.equal(r.votes, 751);
+  assert.equal(r.distribution.length, 10); assert.equal(r.distribution[9], 302);
+  assert.deepEqual(r.external.map(e => e.id), ["tmdb", "imdb", "metascore", "rottentomatoes", "rottentomatoes_audience"]);   // mal (null) verborgen
+  assert.equal(r.external.find(e => e.id === "metascore").scale, 100);
+  assert.equal(r.external.find(e => e.id === "metascore").votes, 0);
+  assert.equal(r.external.find(e => e.id === "imdb").votes, 5958);
+  assert.equal(r.external.find(e => e.id === "rottentomatoes").state, "fresh");
+  assert.equal(r.external.find(e => e.id === "rottentomatoes_audience").value, 60);
+  const flat = L.parseRatings({rating: 7.26, votes: 9, distribution: {"7": 9}});   // seizoen/aflevering: alleen Trakt bovenaan
+  assert.equal(flat.score, 7.3); assert.deepEqual(flat.external, []);
+  assert.equal(L.parseRatings({trakt: {rating: 0, votes: 0, distribution: {}}, mal: {rating: null}}), null);
+  assert.equal(L.parseRatings(null), null);
+  assert.equal(L.parseRatings({trakt: {rating: 7, votes: 3}, mal: {rating: 8.5, votes: 4}}).external[0].id, "mal");
+});
+
+test("bingrIndex: gezien (films, series, afleveringen), nieuwste gebeurtenis wint, bibliotheek via catalogmeta", () => {
+  const profile = {
+    watched: [{id: "w:m:tmdb:603", at: "2026-11-01T10:00:00Z"}, {id: "w:m:t:amelie|2001", at: "2026-11-01T10:00:00Z"}, {id: "w:e:tmdb:7|2-3", at: 1_790_000_000},
+      {id: "w:m:imdb:tt0111161", at: "2026-10-01T10:00:00Z"}],
+    removed: {watched: {"w:m:imdb:tt0111161": "2026-11-05T10:00:00Z"}},
+    myList: [{id: "SRV|a1", at: "2026-11-01T10:00:00Z"}, {id: "srv|a2", at: "2026-11-01T10:00:00Z", removed: true}],
+    favorites: [{id: "srv|a3", at: "2026-11-01T10:00:00Z"}]
+  };
+  const catalog = {items: {"srv|a1": {t: "The Matrix", y: 1999, k: "movie", tmdb: 603}, "srv|a2": {t: "Weg", y: 2000, k: "movie", tmdb: 1}, "srv|a3": {t: "Serie Drie", y: 2020, k: "series"}, "srv|ch": {t: "NPO 1", k: "channel"}}};
+  const b = L.bingrIndex(profile, catalog);
+  assert.equal(b.movieWatched({title: "x", ids: {tmdb: 603}}), true);
+  assert.equal(b.movieWatched({title: "Amélie", year: 2002, ids: {}}), true);   // titel, jaar ±1
+  assert.equal(b.movieWatched({title: "Amélie", year: 2005, ids: {}}), false);
+  assert.equal(b.movieWatched({title: "y", ids: {imdb: "tt0111161"}}), false);  // later verwijderd
+  assert.equal(b.episodeWatched({title: "s", ids: {tmdb: 7}}, 2, 3), true);
+  assert.equal(b.episodeWatched({title: "s", ids: {tmdb: 7}}, 2, 4), false);
+  assert.equal(b.showWatched({title: "s", ids: {tmdb: 7}}), false);
+  assert.equal(b.inLibrary({kind: "movie", title: "The Matrix", year: 1999, ids: {tmdb: 603}}), true);
+  assert.equal(b.inLibrary({kind: "movie", title: "Weg", year: 2000, ids: {tmdb: 1}}), false);   // verwijderd uit Mijn lijst
+  assert.equal(b.inLibrary({kind: "show", title: "Serie Drie", year: 2020, ids: {}}), true);   // alleen op titel (favoriet zonder tmdb)
+  assert.equal(b.inLibrary({kind: "movie", title: "NPO 1", ids: {}}), false);
+  assert.equal(L.bingrIndex(null, null), null);
+});

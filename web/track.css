@@ -374,3 +374,32 @@ html[dir=rtl] .kbd{direction:ltr}
 html[dir=rtl] .lang-opt[lang]{direction:rtl}
 .lang-opt[aria-pressed=true]{color:#fff;font-weight:600}
 html[dir=rtl] .brand{direction:ltr}
+
+/* Bingr-verrijking (alleen lezen) */
+.bingr-lbl{position:absolute;top:8px;inset-inline-start:8px;z-index:2;padding:2px 8px;border-radius:10px;background:rgba(0,0,0,.62);color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
+.tags .bingr-tag{background:#241416;color:var(--accent3);text-transform:none;font-weight:700}
+.check.bingr{border-style:dashed;border-color:var(--accent2);background:none;color:var(--accent2)}
+.check.bingr svg{display:block!important}
+/* beoordelingsblok (Trakt-score, verdeling, andere bronnen; per serie, seizoen, aflevering of film) */
+.rt{display:flex;flex-direction:column;gap:12px}
+.rt h3{font-size:17px;font-weight:700;margin:0}
+.rt-nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.rt-chip{flex:none;height:32px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:var(--panel);color:var(--sub);font-size:13px;font-weight:600}
+.rt-chip[aria-pressed=true]{background:#241416;border-color:var(--accent2);color:#fff}
+.rt-eps{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;max-height:260px;overflow-y:auto}
+.rt-ep{display:flex;align-items:center;gap:10px;min-height:40px;padding:6px 12px;background:var(--panel);border:0;border-bottom:1px solid var(--line);color:var(--text);text-align:start;font-size:14px}
+.rt-ep:last-child{border-bottom:0}
+.rt-ep[aria-pressed=true]{background:#241416}
+.rt-ep b{flex:none;width:26px;color:var(--muted);font-weight:600}
+.rt-ep span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-ep em{flex:none;font-style:normal;color:var(--accent3);font-weight:700}
+.rt-score{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.rt-score strong{font-size:40px;line-height:1;font-weight:800}
+.rt-score span{color:var(--muted);font-size:14px}
+.rt-dist{display:flex;flex-direction:column;gap:3px}
+.rt-row{display:grid;grid-template-columns:20px 1fr 52px;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.rt-row .bar{margin:0;height:8px}.rt-row .bar>i{height:8px}
+.rt-row span:last-child{text-align:end}
+.rt-ext{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.rt-ext div{border-radius:12px;background:var(--panel);border:1px solid var(--line);padding:8px 12px;display:flex;flex-direction:column;gap:2px}
+.rt-ext small{font-size:12px;color:var(--muted)}.rt-ext b{font-size:18px}

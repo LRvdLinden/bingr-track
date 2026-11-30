@@ -43,6 +43,9 @@ with sync_playwright() as p:
         elif r.url.endswith("/functions/v1/device-auth"):
             act = body.get("action")
             if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}, {"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}]}
+            elif act == "get_state" and "profile.p1" in (body.get("sections") or []): out = {"sections": {
+                "profile.p1": {"data": {"myList": [{"id": "srv|s9", "at": "2026-11-01T10:00:00Z"}], "watched": [{"id": "w:e:tmdb:101|1-3", "at": "2026-11-02T10:00:00Z"}]}},
+                "catalogmeta": {"data": {"items": {"srv|s9": {"t": "Trendserie", "y": 2024, "k": "series", "tmdb": 105}}}}}}
             elif act == "get_state": out = {"sections": {"profile.p2": {"data": {"pin": "1234"}}}}
             else: out = {}
         else: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")
@@ -362,6 +365,11 @@ with sync_playwright() as p:
         "/sync/watched/shows": [{"last_watched_at": "2026-11-29T10:00:00Z", "show": show("Livestream", 1)}],
         "/sync/playback/episodes": [{"progress": 40, "episode": {"season": 1, "number": 5, "runtime": 50}, "show": show("Livestream", 1)}],
         "/shows/1/progress/watched": {"aired": 10, "completed": 4, "next_episode": {"season": 1, "number": 5, "title": "Vijf", "ids": {}}},
+        "/shows/5/ratings": json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ratings_nocturne.json"))),
+        "/shows/5/seasons": [{"number": 0, "rating": 5}, {"number": 1, "rating": 8.2, "votes": 100, "episode_count": 2}],
+        "/shows/5/seasons/1": [{"season": 1, "number": 1, "title": "Eerste", "rating": 8.0, "votes": 10}, {"season": 1, "number": 2, "title": "Tweede", "rating": 8.9, "votes": 12}],
+        "/shows/5/seasons/1/ratings": {"rating": 8.2, "votes": 500, "distribution": {"10": 5, "9": 3}},
+        "/shows/5/seasons/1/episodes/2/ratings": {"rating": 8.9, "votes": 77, "distribution": {"10": 9}},
         "/users/hidden/dropped": [], "/users/hidden/progress_watched": [],
         "/sync/watchlist": [{"type": "show", "show": show("Kijklijstserie", 2)}], "/sync/history": [{"watched_at": "2026-11-29T20:00:00Z", "episode": {"season": 1, "number": 4, "title": "Vier"}, "show": show("Livestream", 1)}],
         "/users/me/stats": {"movies": {"watched": 5, "minutes": 600}, "shows": {"watched": 3}, "episodes": {"watched": 40, "minutes": 2000}, "ratings": {"total": 9}, "network": {"friends": 0}},
@@ -416,6 +424,20 @@ with sync_playwright() as p:
     check(any(p == "/sync/history" and "Livestream" not in (d or "") and '"number":5' in (d or "") for p, d in posted), "live: gezien gaat via de wachtrij naar Trakt /sync/history")
     pg.click('.tabbar a[data-tab="ontdekken"]'); pg.wait_for_timeout(600)
     check("Trendserie" in pg.locator("#sec-trending").inner_text(), "live: Ontdekken toont trending")
+    pg.locator("#sec-trending .card-art").first.click(); pg.wait_for_selector(".sheet .rt"); pg.wait_for_timeout(700)
+    check(pg.locator(".sheet .bingr-tag").count() == 1, "bingr: label In Bingr bij titel uit de Bingr-bibliotheek")
+    rt = pg.locator(".sheet .rt")
+    check("8.5" in rt.inner_text() and "751" in rt.inner_text(), "ratings: Trakt-score en stemmen")
+    check(rt.locator(".rt-row").count() == 10, "ratings: verdeling met 10 balken")
+    txt = rt.inner_text()
+    check("TMDB" in txt and "7.6" in txt and "IMDb" in txt and "Metascore" in txt and "70" in txt and "84%" in txt and "60%" in txt and "MyAnimeList" not in txt, "ratings: externe bronnen, lege (null) verborgen")
+    check(rt.locator(".rt-chip").count() == 2, "ratings: serie plus seizoen 1 (specials weg)")
+    rt.locator(".rt-chip").nth(1).click(); pg.wait_for_selector(".sheet .rt-ep"); pg.wait_for_timeout(400)
+    check("8.2" in pg.locator(".sheet .rt").inner_text() and pg.locator(".sheet .rt-ep").count() == 2, "ratings: seizoen met afleveringen")
+    pg.locator(".sheet .rt-ep").nth(1).click(); pg.wait_for_timeout(500)
+    check("8.9" in pg.locator(".sheet .rt-score").inner_text(), "ratings: aflevering toont eigen score")
+    pg.screenshot(path=f"{out}/m-live-ratings.png")
+    pg.keyboard.press("Escape"); pg.wait_for_timeout(300)
     pg.click('.tabbar a[data-tab="lijsten"]'); pg.wait_for_timeout(600)
     check("Kijklijstserie" in pg.locator(".page").inner_text(), "live: kijklijst")
     pg.screenshot(path=f"{out}/m-live-lijsten.png")
