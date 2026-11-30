@@ -1,0 +1,9 @@
+Welkom bij BingrTrack 1.0
+
+• Je companion bij Bingr: bekijk wat je volgt, wat er deze week uitkomt en wat je nog wilt kijken.
+• Vandaag, Agenda, Ontdekken en Lijsten met kijklijst, geschiedenis, eigen lijsten en beoordelingen.
+• Beoordelingen van Trakt, IMDb, TMDB en Rotten Tomatoes op een titelpagina.
+• “Gezien in Bingr” laat zien wat je al in Bingr hebt gekeken; BingrTrack past Bingr nooit aan.
+• Nieuwe introductie bij de eerste start: welkom, uitleg en inloggen met je Bingr-account.
+• Face ID is optioneel in te schakelen in Instellingen.
+• Beschikbaar in 11 talen.

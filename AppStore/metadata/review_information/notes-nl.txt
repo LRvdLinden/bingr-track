@@ -1,0 +1,29 @@
+(Nederlandse referentie voor Léon; NIET uploaden. In App Store Connect gaat notes.txt, in het Engels.)
+
+WAT DE APP DOET
+BingrTrack is de companion van Bingr (iPhone en iPad). Hij speelt zelf niets af. Een Bingr-gebruiker houdt erin bij wat hij kijkt: verder kijken, wat er deze week uitkomt (agenda), nieuwe titels ontdekken, kijklijst en lijsten, en beoordelingen.
+
+ACCOUNT
+Een Bingr-account is verplicht. Gebruik het demo-account in de velden Sign-In Information van App Store Connect. Gegevens staan niet in de notities of in de repo.
+
+ZO TEST JE
+1. Eerste start: korte splash (ca. 1,5 s), vier welkomstpagina's (swipe of Volgende; Overslaan kan), dan "Inloggen met Bingr". Log in met het demo-account. De introductie komt maar één keer.
+2. Bij "Wie kijkt er?" kies je een profiel (pincode als het profiel er een heeft).
+3. Tabs: Vandaag, Agenda (weekstrip), Ontdekken (trending, uitgaven, verwacht, zoeken), Lijsten (kijklijst, slimme lijsten, mijn lijsten, vind ik leuk, gedeeld, geschiedenis, bibliotheek, beoordelingen, statistieken), Instellingen (native).
+4. Open een titel: blok Beoordelingen (Trakt, IMDb, TMDB, Rotten Tomatoes; per seizoen en aflevering), Open in Bingr en Gezien in Bingr.
+5. Instellingen: Bingr-account, Trakt-status, optionele Face ID, synchronisatie, kaart "Meer apps van de ontwikkelaar" (opent https://lrvdlinden.app), Privacyverklaring, Wat is nieuw, Support.
+
+TRAKT (OPTIONEEL)
+Trakt koppelen kan alleen in de Bingr-app (Mijn Bingr, Trakt; Lifetime-functie). Zonder koppeling werkt BingrTrack met de melding "Trakt is nog niet gekoppeld" en uitleg; Ontdekken, beoordelingen en Gezien in Bingr werken, persoonlijke lijsten blijven leeg. De reviewer heeft geen Trakt-account nodig.
+
+GEGEVENS VAN DERDEN
+Titelinfo, beoordelingen en afbeeldingen komen van Trakt en TMDB (en via de Bingr-backend). Scores van IMDb en Rotten Tomatoes komen via Trakt. TMDB-attributie in de notities; geen verband met of goedkeuring door Trakt, TMDB, IMDb of Rotten Tomatoes. De Bingr-backend (Supabase) bewaart account- en profielgegevens.
+
+TOESTEMMINGEN
+Alleen Face ID, alleen als de gebruiker het aanzet in Instellingen. Geen locatie, camera, microfoon, contacten, push of tracking.
+
+IAP / ADVERTENTIES
+Geen in-app-aankopen, abonnementen of advertenties. Lifetime hoort bij de aparte Bingr-app.
+
+OVERIG
+Native iOS-schil (SwiftUI TabView en Instellingen) om de meegebouwde webapp in een WKWebView; alles zit in de app. Kaart "Meer apps van de ontwikkelaar" in Instellingen. Beoordelingsvraag: vroegst 4 uur na eerste gebruik, hooguit een keer per week, een paar rustige seconden na openen, nooit tijdens onboarding, inloggen, profielkeuze of Face ID-vergrendeling. 11 talen volgen de taal van het toestel.

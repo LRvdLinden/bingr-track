@@ -1,0 +1,26 @@
+BingrTrack is de metgezel van Bingr voor iPhone en iPad. Je kijkt in Bingr; BingrTrack houdt bij wat je kijkt, laat zien wat er nieuw is en wat je nog wilt zien. Alles wat je volgt staat op één plek.
+
+Je logt in met je Bingr-account en kiest je Bingr-profiel. Trakt is optioneel: je koppelt het één keer in de Bingr-app (Mijn Bingr, Trakt) en BingrTrack gebruikt die koppeling automatisch. Zonder Trakt-koppeling kun je rondkijken, ontdekken en beoordelingen bekijken, maar blijven je persoonlijke lijsten leeg.
+
+WAT BINGRTRACK DOET
+• Vandaag: verder kijken, beginnen met kijken en wat er nieuw is
+• Agenda: een weekstrip met afleveringen die deze week uitkomen, met gezien-vinkjes
+• Ontdekken: trending, uitgaven en verwacht, voor series en films
+• Lijsten: kijklijst, geschiedenis, bibliotheek, eigen en gedeelde lijsten
+• Beoordelingen van Trakt, IMDb, TMDB en Rotten Tomatoes op een titelpagina, ook per seizoen en aflevering
+• “Gezien in Bingr”: zie wat je al in Bingr hebt gekeken; BingrTrack past Bingr nooit aan
+• Titels openen met één tik in Bingr
+• Face ID is optioneel te gebruiken om je sessie te herstellen
+• 11 talen: Nederlands, Engels, Duits, Frans, Spaans, Italiaans, Portugees, Turks, Pools, Arabisch en vereenvoudigd Chinees
+
+LET OP
+BingrTrack heeft een Bingr-account nodig en speelt zelf niets af. Trakt koppelen is een Lifetime-functie van Bingr. Er zijn geen advertenties en geen in-app-aankopen.
+
+Titelinformatie en afbeeldingen komen van Trakt en TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. BingrTrack is niet verbonden aan of goedgekeurd door Trakt of TMDB.
+
+PRIVACY
+Geen advertenties, geen tracking en geen analytics. Meer op bingr.online/privacy.html.
+
+Hulp nodig? Kijk op support.bingr.online.
+
+BingrTrack is een app van PixelForges. Meer apps van de ontwikkelaar vind je op lrvdlinden.app.

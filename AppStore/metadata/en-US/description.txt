@@ -1,0 +1,26 @@
+BingrTrack is the companion to Bingr for iPhone and iPad. You watch in Bingr; BingrTrack keeps track of what you watch, shows what’s new and what you still want to see. Everything you follow, in one place.
+
+You sign in with your Bingr account and pick your Bingr profile. Trakt is optional: you link it once in the Bingr app (My Bingr, Trakt) and BingrTrack uses that link automatically. Without a Trakt link you can still look around, discover titles and view ratings, but your personal lists stay empty.
+
+WHAT BINGRTRACK DOES
+• Today: continue watching, start watching and what’s new
+• Calendar: a week strip with episodes airing this week, with watched checkmarks
+• Discover: trending, releases and anticipated, for shows and movies
+• Lists: watchlist, history, library, your own and shared lists
+• Ratings from Trakt, IMDb, TMDB and Rotten Tomatoes on a title page, also per season and episode
+• “Watched in Bingr”: see what you have already watched in Bingr; BingrTrack never changes Bingr
+• Open titles in Bingr with one tap
+• Face ID can optionally be used to restore your session
+• 11 languages: English, Dutch, German, French, Spanish, Italian, Portuguese, Turkish, Polish, Arabic and Simplified Chinese
+
+PLEASE NOTE
+BingrTrack needs a Bingr account and does not play anything itself. Linking Trakt is a Lifetime feature of Bingr. There are no ads and no in-app purchases.
+
+Title information and images come from Trakt and TMDB. This product uses the TMDB API but is not endorsed or certified by TMDB. BingrTrack is not affiliated with or endorsed by Trakt or TMDB.
+
+PRIVACY
+No ads, no tracking and no analytics. More at bingr.online/privacy.html.
+
+Need help? Visit support.bingr.online.
+
+BingrTrack is an app by PixelForges. Find more apps from the developer at lrvdlinden.app.

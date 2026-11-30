@@ -1,0 +1,18 @@
+Privacy van BingrTrack (samenvatting; de volledige verklaring staat op https://bingr.online/privacy.html)
+
+BingrTrack is de companion van Bingr voor iPhone en iPad, een app van PixelForges. Je logt in met je Bingr-account; BingrTrack gebruikt daarvoor dezelfde Bingr-backend als Bingr.
+
+Wat BingrTrack gebruikt
+• Je Bingr-account (e-mailadres en account-ID) en je gekozen Bingr-profiel, om in te loggen en je profielen te tonen.
+• Gegevens die al in je Bingr-account staan en die BingrTrack leest: Mijn lijst, wat je in Bingr hebt gekeken, collecties en je Trakt-koppeling (token). BingrTrack schrijft alleen wijzigingen die jij zelf maakt (duimpjes, Mijn lijst, handmatige collecties) terug naar je Bingr-profiel.
+• Als Trakt in Bingr aan je account is gekoppeld, praat de app rechtstreeks vanaf je toestel met Trakt (api.trakt.tv) om je kalender, kijkgeschiedenis, kijklijst, lijsten en beoordelingen te tonen en wijzigingen die jij maakt door te geven. Trakt is een dienst van derden met een eigen privacybeleid.
+• Titelafbeeldingen en -informatie komen via de Bingr-backend en rechtstreeks van TMDB (image.tmdb.org). TMDB ziet daarbij je IP-adres, zoals bij elk afbeeldingsverzoek.
+
+Op je toestel
+• Je Bingr-sessie en keuzes worden lokaal bewaard. Het Trakt-token staat in de iOS-sleutelhanger. Als je Face ID inschakelt, bewaart BingrTrack je sessie versleuteld in de sleutelhanger, beschermd met Face ID. Face ID-gegevens zelf zijn nooit toegankelijk voor de app.
+
+Wat BingrTrack niet doet
+• Geen advertenties, geen tracking, geen analytics en geen gegevens delen met adverteerders of datahandelaren.
+• Geen locatie, contacten, camera of microfoon.
+
+Uitloggen wist de sessie op dit toestel. Account en gegevens beheer je via bingr.online (Account). Vragen: https://support.bingr.online.

@@ -1,0 +1,18 @@
+BingrTrack privacy (summary; the full statement is at https://bingr.online/privacy.html)
+
+BingrTrack is the companion to Bingr for iPhone and iPad, an app by PixelForges. You sign in with your Bingr account; BingrTrack uses the same Bingr backend as Bingr for that.
+
+What BingrTrack uses
+• Your Bingr account (email address and account ID) and your chosen Bingr profile, to sign in and show your profiles.
+• Data already in your Bingr account that BingrTrack reads: My List, what you watched in Bingr, collections and your Trakt link (token). BingrTrack only writes back changes you make yourself (thumbs, My List, manual collections) to your Bingr profile.
+• If Trakt is linked to your account in Bingr, the app talks to Trakt (api.trakt.tv) directly from your device to show your calendar, watch history, watchlist, lists and ratings and to send changes you make. Trakt is a third-party service with its own privacy policy.
+• Title images and information come through the Bingr backend and directly from TMDB (image.tmdb.org). TMDB sees your IP address, as with any image request.
+
+On your device
+• Your Bingr session and choices are stored locally. The Trakt token is kept in the iOS Keychain. If you enable Face ID, BingrTrack keeps your session encrypted in the Keychain, protected by Face ID. The app never has access to Face ID data itself.
+
+What BingrTrack does not do
+• No ads, no tracking, no analytics and no sharing of data with advertisers or data brokers.
+• No location, contacts, camera or microphone.
+
+Signing out clears the session on this device. You manage your account and data at bingr.online (Account). Questions: https://support.bingr.online.

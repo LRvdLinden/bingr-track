@@ -1,0 +1,9 @@
+Welcome to BingrTrack 1.0
+
+• Your companion to Bingr: see what you follow, what airs this week and what you still want to watch.
+• Today, Calendar, Discover and Lists with watchlist, history, your own lists and ratings.
+• Ratings from Trakt, IMDb, TMDB and Rotten Tomatoes on a title page.
+• “Watched in Bingr” shows what you have already watched in Bingr; BingrTrack never changes Bingr.
+• New introduction on first launch: welcome, explanation and sign-in with your Bingr account.
+• Face ID can optionally be switched on in Settings.
+• Available in 11 languages.

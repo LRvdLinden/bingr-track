@@ -1,0 +1,1 @@
+watchlist,calendar,episodes,ratings,history,discover,upcoming,lists,series,tv,progress,schedule

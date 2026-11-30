@@ -1,0 +1,38 @@
+Dear Apple App Review Team,
+
+BingrTrack is the companion app to our app Bingr (https://bingr.online). It does not play any video. It lets a Bingr user keep track of the shows and movies they watch: what to continue, what airs this week (calendar), discovery of new titles, watchlist and lists, and ratings. iPhone and iPad.
+
+ACCOUNT / SIGN-IN
+A Bingr account is required. Please use the demo account in the Sign-In Information fields of App Store Connect Credentials are not part of these notes.
+
+HOW TO TEST
+1. First launch: a short splash (about 1.5 s), then four welcome pages (swipe or tap Next), then the sign-in screen "Sign in with Bingr". Sign in with the demo account. The introduction is shown only once.
+2. If asked "Who is watching?", choose a profile (and enter the PIN if one is set on that profile).
+3. Tabs: Today (continue watching, start watching, new this week), Calendar (week strip with episodes), Discover (trending, releases, anticipated, search), Lists (watchlist, smart lists, my lists, liked, shared, history, library, ratings, statistics), Settings (native screen).
+4. Open any title: the detail page shows the "Ratings" block (Trakt, IMDb, TMDB, Rotten Tomatoes scores, per season and episode), "Open in Bingr" and "Watched in Bingr" where applicable.
+5. Settings: Bingr account, Trakt status, optional Face ID switch, sync status, "More apps from the developer" card (opens https://lrvdlinden.app), Privacy statement, What's new and Support links.
+
+TRAKT (OPTIONAL)
+Trakt (https://trakt.tv) is a free third-party service for tracking shows and movies. BingrTrack never links Trakt itself: linking happens only in the Bingr app (My Bingr > Trakt) and is a Lifetime feature of Bingr. Without a Trakt link the app works and shows the message "Trakt is not linked yet" with an explanation how to link it in Bingr. Discover, ratings and "Watched in Bingr" keep working; personal lists (watchlist, history, own lists) remain empty. You do not need a Trakt account to review the app. If the demo account has a Trakt link, personal data from that link appears on the Today, Calendar and Lists tabs.
+
+THIRD-PARTY CONTENT AND DATA SOURCES
+Title information, ratings and images come from Trakt (api.trakt.tv) and from TMDB (image.tmdb.org and via the Bingr backend). IMDb and Rotten Tomatoes scores are provided through Trakt. This product uses the TMDB API but is not endorsed or certified by TMDB. BingrTrack is not affiliated with or endorsed by Trakt, TMDB, IMDb or Rotten Tomatoes. The Bingr backend (Supabase) stores the Bingr account and profile data.
+
+PERMISSIONS
+The only permission is Face ID (NSFaceIDUsageDescription), used only if the user switches on Face ID in Settings, to restore the Bingr session at the next launch. The app works fully when it is declined or not enabled. No location, camera, microphone, contacts, push notifications or tracking (no ATT).
+
+IN-APP PURCHASES / ADS
+The app contains no in-app purchases, no subscriptions and no advertisements. The Lifetime plan mentioned above is a feature of the separate Bingr app and is not sold in BingrTrack.
+
+OTHER
+- Native iOS shell (SwiftUI tab bar and Settings) around the web app that is bundled in the app and loaded from the bundle in a WKWebView.
+- "More apps from the developer" card in Settings links to https://lrvdlinden.app.
+- A rating prompt (SKStoreReviewController / requestReview) appears at the earliest 4 hours after first use and at most once per week, only a few seconds after opening, never during onboarding, sign-in, profile selection or while Face ID locks the app.
+- Available in 11 languages (English, Dutch, German, French, Spanish, Italian, Portuguese, Turkish, Polish, Arabic, Simplified Chinese); the app follows the device language.
+
+Support: https://support.bingr.online
+
+Thank you for reviewing BingrTrack.
+Kind regards,
+Bingr Development Team
+https://bingr.online
