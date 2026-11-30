@@ -355,6 +355,46 @@
     }
 
     // ---- details ----
+    // ---- beoordelingen (Trakt-score, verdeling en externe scores) ----
+    const RATING_FRESH = 12 * 3600 * 1000, RATING_MAX = 24 * 3600 * 1000;
+    const mem = new Map(), inflight = new Map();
+    /** Cache van openbare gegevens: 12 uur vers; tot 24 uur alleen als het opnieuw ophalen mislukt (bijv. 429 of geen netwerk). */
+    async function cachedPublic(key, fetcher) {
+      const t = Date.now();
+      let hit = mem.get(key) || (deps.kv ? deps.kv.get(key) : null);
+      if (hit && t - hit.at >= RATING_MAX) hit = null;
+      if (hit && t - hit.at < RATING_FRESH) { mem.set(key, hit); return hit.v; }
+      if (!inflight.has(key)) inflight.set(key, (async () => {
+        const v = await fetcher();
+        const fresh = {at: Date.now(), v}; mem.set(key, fresh); deps.kv?.set(key, fresh);
+        return v;
+      })().finally(() => inflight.delete(key)));
+      try { return await inflight.get(key); } catch (e) { if (hit) return hit.v; throw e; }
+    }
+    const traktRef = item => item.ids?.trakt || item.ids?.slug;
+    const ratingsBase = (item, season, episode) => (item.kind === "movie" ? "/movies/" : "/shows/") + traktRef(item) +
+      (season != null ? "/seasons/" + season + (episode != null ? "/episodes/" + episode : "") : "");
+    /** Beoordelingen van een serie, seizoen, aflevering of film; null als er niets (bruikbaars) is. Gooit bij een fout (ook 429). */
+    async function ratingsFor(item, season, episode) {
+      if (item.demo || mode() === "demo" || !traktRef(item) || !clientID()) return null;
+      const path = ratingsBase(item, season, episode) + "/ratings?extended=all";
+      return cachedPublic("r:" + path, async () => L.parseRatings(await pub(path)));
+    }
+    /** Seizoenen van een serie (zonder specials) met hun Trakt-score. */
+    async function seasonsOf(item) {
+      if (item.kind !== "show" || !traktRef(item) || !clientID()) return [];
+      const path = ratingsBase(item) + "/seasons?extended=full";
+      return cachedPublic("s:" + path, async () => (await pub(path) || []).filter(x => x.number > 0)
+        .map(x => ({number: x.number, rating: x.rating || 0, votes: x.votes || 0, episodes: x.episode_count || x.aired_episodes || 0})));
+    }
+    /** Afleveringen van een seizoen met hun Trakt-score. */
+    async function episodesOf(item, season) {
+      if (item.kind !== "show" || !traktRef(item) || !clientID()) return [];
+      const path = ratingsBase(item, season) + "?extended=full";
+      return cachedPublic("e:" + path, async () => (await pub(path) || []).map(x => ({season: x.season ?? season, number: x.number, title: x.title || "",
+        rating: x.rating || 0, votes: x.votes || 0, firstAired: x.first_aired || "", runtime: x.runtime || 0})));
+    }
+
     async function detail(item) {
       if (item.demo || mode() === "demo") {
         const base = {...item};
@@ -375,7 +415,7 @@
 
     return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, calendar, discover,
       continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
-      watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, clearProgress: () => progressCache.clear()};
+      watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, ratingsFor, seasonsOf, episodesOf, clearProgress: () => progressCache.clear()};
   }
   const api = {create, demoCalendar, demoCatalog};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackData = api;

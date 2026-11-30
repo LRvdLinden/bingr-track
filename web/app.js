@@ -150,6 +150,21 @@
   const sk = k => "track.v2." + S.scope + "." + k;
   // kluis van de schil: sleutel is gebruiker.profiel (sessie) of gebruiker.qprofiel (wachtrij)
   const vaultScope = k => { const [u, ...rest] = S.scope.split("."); return (u || "local") + "." + (k === "queue" ? "q" : "") + (rest.join("-") || "guest"); };
+  /** Bewaart openbare beoordelingen op dit apparaat (max. 24 uur, hooguit 120 items); werkt ook zonder opslag. */
+  function ratingsKV() {
+    const KEY = "track.rt";
+    const read = () => { try { const v = JSON.parse(store.get(KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+    return {
+      get: k => { const e = read()[k]; return e && typeof e.at === "number" ? e : null; },
+      set: (k, v) => {
+        const all = read(); all[k] = v;
+        const keys = Object.keys(all).filter(x => Date.now() - all[x].at > 24 * 3600000);
+        for (const x of keys) delete all[x];
+        const rest = Object.entries(all).sort((a, b) => b[1].at - a[1].at);
+        try { store.set(KEY, JSON.stringify(Object.fromEntries(rest.slice(0, 120)))); } catch { /* vol of geblokkeerd */ }
+      }
+    };
+  }
   const engine = TraktCore.createEngine({
     getClient: () => ({id: clientID(), secret: C.traktClientId ? "" : S.traktCfg?.secret || ""}),
     http, redirectURI: C.traktClientId ? redirectURI() : undefined,
@@ -159,7 +174,7 @@
       clear: k => hasBridge() ? native("clearTraktSession", {scope: vaultScope(k)}) : store.del(sk(k))
     }
   });
-  const data = TrackData.create({engine, clientID, demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
+  const data = TrackData.create({engine, clientID, kv: ratingsKV(), demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
 
   // korte geheugencache: tabwissels voelen direct aan, wijzigingen maken hem leeg
   const memo = new Map();
@@ -657,6 +672,7 @@
         const rate = h("div", {class: "stars", role: "group", "aria-label": t("ratingOf")});
         const drawRate = () => { const v = Math.round(data.ratingOf(d) / 2); rate.replaceChildren(...[1, 2, 3, 4, 5].map(n => h("button", {type: "button", "aria-pressed": String(n <= v), "aria-label": n + " / 5", onclick: () => { if (d.demo || data.mode() === "demo") demoNote(); data.setRating(d, n === v ? 0 : n * 2); invalidate(); drawRate(); }}, icon("star", 26, 1.6, n <= v ? "currentColor" : "none")))); };
         drawRate(); body.append(h("div", null, h("p", {class: "small"}, t("ratingOf")), rate));
+        const rts = ratingsSection(d); if (rts) body.append(rts);
         if (data.mode() !== "public") {
           const sel = h("select", {"aria-label": t("addToList")}, h("option", {value: ""}, t("addToList")));
           data.lists().then(ls => { if (!wasBack()) return; for (const l of ls) sel.append(h("option", {value: l.id}, l.name)); sel._lists = ls; }).catch(() => {});
@@ -667,6 +683,63 @@
     });
   }
   const progressFill = pct => { const i = h("i"); i.style.width = Math.max(0, Math.min(100, pct)) + "%"; return i; };
+
+  // ---------- beoordelingen (serie, seizoen, aflevering, film) ----------
+  const numFmt = n => { try { return new Intl.NumberFormat(I.lang === "zh-Hans" ? "zh" : I.lang).format(n); } catch { return String(n); } };
+  const EXT_NAMES = {tmdb: "TMDB", imdb: "IMDb", metascore: "Metascore", rottentomatoes: "Rotten Tomatoes", mal: "MyAnimeList"};
+  function ratingView(r) {
+    const out = h("div", {class: "stack"});
+    if (!r) { out.append(h("p", {class: "small"}, t("rtNone"))); return out; }
+    if (r.score) out.append(h("div", {class: "rt-score"}, h("strong", null, r.score.toFixed(1)), h("span", null, t("rtOutOf")), r.votes ? h("span", null, "· " + t("rtVotes", r.votes).replace(String(r.votes), numFmt(r.votes))) : null));
+    if (r.distribution) {
+      const max = Math.max(...r.distribution), list = h("div", {class: "rt-dist", role: "list", "aria-label": t("rtDist")});
+      for (let n = 10; n >= 1; n--) {
+        const v = r.distribution[n - 1], bar = h("div", {class: "bar", "aria-hidden": "true"}, progressFill(max ? v / max * 100 : 0));
+        list.append(h("div", {class: "rt-row", role: "listitem", "aria-label": n + ": " + numFmt(v)}, h("span", {"aria-hidden": "true"}, String(n)), bar, h("span", {"aria-hidden": "true"}, numFmt(v))));
+      }
+      out.append(list);
+    }
+    if (r.external.length) {
+      out.append(h("p", {class: "small"}, t("rtOthers")), h("div", {class: "rt-ext"}, r.external.map(e =>
+        h("div", null, h("small", null, EXT_NAMES[e.id] || e.id), h("b", null, e.scale === 100 ? Math.round(e.value) + (e.id === "rottentomatoes" ? "%" : "") : e.value.toFixed(1))))));
+    }
+    return out;
+  }
+  /** Beoordelingenblok in de stijl van Trakt: score, stemmen, verdeling en andere bronnen; series ook per seizoen en aflevering. */
+  function ratingsSection(d) {
+    if (d.demo || data.mode() === "demo" || !(d.ids?.trakt || d.ids?.slug)) return null;
+    const sec = h("section", {class: "rt", "aria-label": t("rtTitle")}, h("h3", null, t("rtTitle")));
+    const nav = h("div", {class: "rt-nav", role: "group", "aria-label": t("rtTitle")}), eps = h("div", {class: "rt-eps"}), view = h("div", {"aria-live": "polite"});
+    eps.hidden = true; nav.hidden = true;
+    sec.append(nav, eps, view);
+    const st = {season: null, episode: null, seasons: [], epList: [], token: 0};
+    function lists() {
+      nav.replaceChildren(...[[null, t("rtShow")], ...st.seasons.map(x => [x.number, t("rtSeason", x.number)])].map(([n, label]) =>
+        h("button", {type: "button", class: "rt-chip", "aria-pressed": String(st.season === n), onclick: () => { st.season = n; st.episode = null; void load(); draw(); }}, label)));
+      eps.hidden = st.season == null || !st.epList.length;
+      eps.replaceChildren(...st.epList.map(e => h("button", {type: "button", class: "rt-ep", "aria-pressed": String(st.episode === e.number),
+        onclick: () => { st.episode = st.episode === e.number ? null : e.number; draw(); }},
+        h("b", null, String(e.number)), h("span", null, e.title || t("rtEpisodes")), e.rating ? h("em", null, e.rating.toFixed(1)) : null)));
+    }
+    async function draw() {
+      lists();
+      const mine = ++st.token;
+      view.replaceChildren(h("div", {class: "skel"}, h("span", {class: "sr"}, t("loading")))); view.firstChild.style.height = "70px";
+      try {
+        const r = await data.ratingsFor(d, st.season ?? undefined, st.episode ?? undefined);
+        if (mine === st.token) view.replaceChildren(ratingView(r));
+      } catch { if (mine === st.token) view.replaceChildren(h("p", {class: "small"}, t("rtError"))); }
+    }
+    async function load() {
+      st.epList = [];
+      if (st.season == null) return;
+      const n = st.season;
+      try { const list = await data.episodesOf(d, n); if (st.season === n) { st.epList = list; lists(); } } catch { /* zonder afleveringenlijst verder */ }
+    }
+    if (d.kind === "show") data.seasonsOf(d).then(list => { st.seasons = list; nav.hidden = list.length === 0; lists(); }).catch(() => {});
+    draw();
+    return sec;
+  }
 
   function checkButton(en, after) {
     const b = h("button", {type: "button", class: "check", "aria-pressed": String(data.isSeen(en)), "aria-label": t("markSeen") + ": " + en.show.title + (en.movie ? "" : " " + epText(en.season, en.number))}, icon("check", 18, 3));

@@ -153,3 +153,14 @@ test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () =>
   const src = fs.readFileSync(path.join(__dirname, "../Apple/Assets.xcassets/AppIcon.appiconset/icon.png"));
   assert.equal(src.readUInt32BE(16), 1024, "bron: het 1024px-app-icoon");
 });
+
+test("parseRatings: score, stemmen, verdeling en externe bronnen; null verdwijnt", () => {
+  const r = L.parseRatings({rating: 8.43, votes: 100, distribution: {"1": 1, "10": 9}, ratings: {tmdb: {rating: 7.9, votes: 5}, imdb: 8.1, metascore: {rating: 74}, rotten_tomatoes: {rating: 91}, myanimelist: null}});
+  assert.equal(r.score, 8.4); assert.equal(r.votes, 100);
+  assert.equal(r.distribution.length, 10); assert.equal(r.distribution[9], 9);
+  assert.deepEqual(r.external.map(e => e.id), ["tmdb", "imdb", "metascore", "rottentomatoes"]);
+  assert.equal(r.external.find(e => e.id === "metascore").scale, 100);
+  assert.equal(L.parseRatings({rating: 0, votes: 0, distribution: {}}), null);
+  assert.equal(L.parseRatings(null), null);
+  assert.equal(L.parseRatings({rating: 7, votes: 3, mal: {rating: 8.5}}).external[0].id, "mal");
+});

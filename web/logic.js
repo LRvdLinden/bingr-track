@@ -35,6 +35,39 @@
   const minutesLeft = (runtime, progress) => runtime > 0 ? Math.max(1, Math.round(runtime * (1 - progress / 100))) : 0;
   const epLabel = (s, n, letter = "A") => "S" + s + " · " + letter + n;
 
+  // ---- beoordelingen (GET /shows|movies/{id}[/seasons/{n}[/episodes/{e}]]/ratings?extended=all) ----
+  const EXTERNAL = [["tmdb", ["tmdb"], 10], ["imdb", ["imdb"], 10], ["metascore", ["metascore", "metacritic"], 100],
+    ["rottentomatoes", ["rotten_tomatoes", "rottentomatoes", "rt"], 100], ["mal", ["myanimelist", "mal"], 10]];
+  const num = v => (v === null || v === undefined || v === "" || typeof v === "boolean") ? null : (Number.isFinite(Number(v)) ? Number(v) : null);
+  /** Leest een beoordelingsantwoord van Trakt tot {score, votes, distribution[10], external[{id, value, scale, votes}]}.
+   *  Waarden die null zijn of ontbreken verdwijnen; zonder bruikbare gegevens komt er null uit. */
+  function parseRatings(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const votes = num(raw.votes) || 0;
+    const score = num(raw.rating) > 0 ? Math.round(num(raw.rating) * 10) / 10 : null;
+    let distribution = null;
+    if (raw.distribution && typeof raw.distribution === "object") {
+      const d = Array.from({length: 10}, (_, i) => Math.max(0, num(raw.distribution[String(i + 1)]) || 0));
+      if (d.some(x => x > 0)) distribution = d;
+    }
+    const pool = [raw.ratings, raw.external_ratings, raw.external, raw].find(x => x && typeof x === "object" && !Array.isArray(x)) || {};
+    const containers = [raw.ratings, raw.external_ratings, raw.external].filter(x => x && typeof x === "object" && !Array.isArray(x));
+    const external = [];
+    for (const [id, names, scale] of EXTERNAL) {
+      let hit;
+      for (const c of containers.length ? containers : [pool]) { const k = names.find(n => c[n] !== undefined && c[n] !== null); if (k) { hit = c[k]; break; } }
+      if (hit === undefined) { const k = names.find(n => raw[n] !== undefined && raw[n] !== null); if (k) hit = raw[k]; }
+      let value, v;
+      if (hit && typeof hit === "object") {
+        const key = ["rating", "score", "value", "critics", "tomatometer"].find(k2 => num(hit[k2]) !== null);
+        value = key ? num(hit[key]) : null; v = num(hit.votes);
+      } else value = num(hit);
+      if (value !== null && value > 0) external.push({id, value, scale, votes: v && v > 0 ? v : 0});
+    }
+    if (score === null && !distribution && !external.length) return null;
+    return {score, votes, distribution, external};
+  }
+
   /** Maakt van een Trakt-show/film-object een eenvoudig item. */
   function media(raw, kind) {
     if (!raw) return null;
@@ -153,7 +186,7 @@
   }
   const unique = (items, key = x => x.kind + ":" + (x.ids?.trakt || x.ids?.demo || x.title)) => { const seen = new Set(); return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
-  const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar,
+  const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings,
     pkce, authorizeURL, parseOAuthReturn, verifyPin, duration, randomToken,
     dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackLogic = api;
