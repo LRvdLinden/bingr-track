@@ -72,6 +72,27 @@
       return {id: typeof c.traktClientID === "string" ? c.traktClientID.trim() : "", secret: typeof c.traktClientSecret === "string" ? c.traktClientSecret.trim() : "",
         existing: t && typeof t.accessToken === "string" && t.accessToken ? {accessToken: t.accessToken, expiresAt: t.expiresAt, username: t.username} : null};
     }
+    const toMs = v => { const n = Number(v); if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n; const d = Date.parse(v); return Number.isFinite(d) ? d : 0; };
+    /** Het Trakt-tokenpaar uit het Bingr-account (`connections.trakt`). Null = in Bingr niet gekoppeld; een fout (netwerk, sessie) gooit. */
+    async function traktTokens() {
+      const r = await device("get_state", {sections: ["connections"]});
+      const t = r?.sections?.connections?.data?.trakt;
+      if (!t || typeof t.accessToken !== "string" || !t.accessToken) return null;
+      return {access_token: t.accessToken, refresh_token: typeof t.refreshToken === "string" ? t.refreshToken : "", expiresAt: toMs(t.expiresAt)};
+    }
+    /** Zet een ververst tokenpaar terug in `connections.trakt` (rest van het document blijft, nooit `trakt: null`).
+     *  De server houdt het token met de laatste expiresAt; heeft hij een nieuwer paar bewaard (`kept`), dan komt dat terug. */
+    async function saveTraktTokens(tok) {
+      if (!tok?.access_token || !tok.refresh_token || !(tok.expiresAt > 0)) return null;
+      const cur = await device("get_state", {sections: ["connections"]});
+      const doc = cur?.sections?.connections?.data;
+      const base = doc && typeof doc === "object" ? doc : {};
+      const next = {...base, trakt: {...(base.trakt && typeof base.trakt === "object" ? base.trakt : {}), accessToken: tok.access_token, refreshToken: tok.refresh_token,
+        expiresAt: new Date(tok.expiresAt).toISOString()}, updatedAt: new Date().toISOString()};
+      const res = await device("put_state", {section: "connections", data: next});
+      const kept = res?.kept && res.data?.trakt;
+      return kept && typeof kept.accessToken === "string" && kept.accessToken ? {access_token: kept.accessToken, refresh_token: kept.refreshToken || "", expiresAt: toMs(kept.expiresAt)} : null;
+    }
     /** Titelmetadata (poster, achtergrond, omschrijving) via Bingr; zonder account werkt dit ook (alleen de publieke sleutel). */
     async function titleMeta(item) {
       if (!ok()) return null;
@@ -91,7 +112,7 @@
         return p && typeof p === "object" ? {profile: p, catalog: r.sections?.catalogmeta?.data || null} : null;
       } catch { return null; }
     }
-    return {ok, login, restore, libraryState, logout, profiles, profileLock, traktConfig, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
+    return {ok, login, restore, libraryState, logout, profiles, profileLock, traktConfig, traktTokens, saveTraktTokens, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
   }
   const api = {create};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackBingr = api;

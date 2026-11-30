@@ -15,7 +15,7 @@
     del(k) { try { localStorage.removeItem(k); } catch { /* geen opslag */ } mem.delete(k); }
   };
 
-  // ---------- brug naar de native schil (netwerk, PKCE, pincontrole, Trakt-kluis, Face ID) ----------
+  // ---------- brug naar de native schil (netwerk, Trakt-kluis, pincontrole, Face ID) ----------
   // De iOS- en Android-schil bieden `native(action, data)` aan (iOS: messageHandlers.track, Android: window.TrackNative) en antwoorden
   // via window.reply(id, {value}|{error}). Zonder brug (gewone browser) doet de web alles zelf met fetch, WebCrypto en localStorage.
   const hasBridge = () => Boolean(window.webkit?.messageHandlers?.track || window.TrackNative);
@@ -145,8 +145,10 @@
   const makeBingr = () => TrackBingr.create({url: C.supabaseUrl, key: C.supabaseKey, http, store, onSession: sess => { if (faceID.enabled && hasBridge()) native("updateFaceID", {token: sess.refresh_token}).catch(() => {}); }});
   const faceID = {enabled: false, available: false};
   let bingr = makeBingr();
-  const clientID = () => C.traktClientId || S.traktCfg?.id || "";
-  const redirectURI = () => shell || hasBridge() ? "bingrtrack://oauth/trakt" : (/^(localhost|127\.0\.0\.1)$/.test(location.hostname) ? location.origin + "/" : C.siteUrl);
+  // het token komt van Bingr (client-ID en -geheim van Bingr, alleen Lifetime); zonder dat alleen het openbare client-ID uit config.js
+  const clientID = () => S.traktCfg?.id || C.traktClientId || "";
+  /** Trakt-koppeling van het Bingr-account mag alleen voor het hoofdprofiel (geen kinderprofiel, niet lokaal). */
+  const canShareTrakt = () => Boolean(bingr.session && S.profile && !S.profile.local && S.profile.isMain === true && !S.profile.kids);
   const sk = k => "track.v2." + S.scope + "." + k;
   // kluis van de schil: sleutel is gebruiker.profiel (sessie) of gebruiker.qprofiel (wachtrij)
   const vaultScope = k => { const [u, ...rest] = S.scope.split("."); return (u || "local") + "." + (k === "queue" ? "q" : "") + (rest.join("-") || "guest"); };
@@ -166,8 +168,10 @@
     };
   }
   const engine = TraktCore.createEngine({
-    getClient: () => ({id: clientID(), secret: C.traktClientId ? "" : S.traktCfg?.secret || ""}),
-    http, redirectURI: C.traktClientId ? redirectURI() : undefined,
+    getClient: () => ({id: clientID(), secret: S.traktCfg?.id ? S.traktCfg.secret || "" : ""}),
+    http,
+    loadSharedTokens: () => canShareTrakt() ? bingr.traktTokens() : Promise.reject(new Error("geen Bingr-koppeling")),
+    saveSharedTokens: tok => canShareTrakt() ? bingr.saveTraktTokens(tok) : Promise.resolve(null),
     store: {
       read: k => hasBridge() ? native("readTraktSession", {scope: vaultScope(k)}) : store.get(sk(k)),
       write: (k, v) => hasBridge() ? native("saveTraktSession", {scope: vaultScope(k), data: v}) : store.set(sk(k), v),
@@ -320,15 +324,10 @@
     store.set("track.bingr.profile", p ? p.id : "");
     if (p && !p.local) { S.gated = false; delete document.documentElement.dataset.gate; layer.querySelectorAll(".gate").forEach(n => n.remove()); }
     if (p && bingr.session && !p.kids) {
-      try {
-        S.traktCfg = await bingr.traktConfig(p.isMain === true);
-        const ex = S.traktCfg.existing;
-        if (!engine.linked() && S.traktCfg.id && ex) {
-          const left = (Date.parse(ex.expiresAt) || (typeof ex.expiresAt === "number" ? (ex.expiresAt < 1e12 ? ex.expiresAt * 1000 : ex.expiresAt) : 0)) - Date.now();
-          if (left > 60000) { await engine.setSession({access_token: ex.accessToken, expires_in: Math.floor(left / 1000), created_at: Math.floor(Date.now() / 1000)}, S.traktCfg.id); S.viaBingr = true; }
-        }
-      } catch { /* Bingr-gegevens niet bereikbaar: verder zonder */ }
+      try { S.traktCfg = await bingr.traktConfig(false); } catch { /* Bingr-gegevens niet bereikbaar: verder zonder */ }
+      try { await engine.syncShared(); } catch { /* geen Bingr-koppeling te lezen */ }
     }
+    S.viaBingr = engine.linked();
     if (engine.linked()) { engine.start(); }
     void loadBingr(p);
     S.switching = false;
@@ -483,12 +482,11 @@
     if (photoCache.get(p.id)) o.photo = photoCache.get(p.id);
     return o;
   };
-  const canLinkTrakt = () => Boolean(C.traktClientId || (S.traktCfg?.id && S.traktCfg.secret));
   function traktState() {
     if (S.switching) return "loading";
     const st = engine.status();
-    if (st.linked) return st.needsRelink ? "relink" : S.viaBingr ? "bingr" : "linked";
-    return canLinkTrakt() ? "unlinked" : "unavailable";
+    if (st.linked) return st.needsRelink ? "relink" : "bingr";
+    return "unlinked";   // koppelen kan alleen in Bingr
   }
   let stateTimer;
   /** Meldt de toestand aan de schil (alleen in schil-modus): profiel, profielen, Trakt, synchronisatie. */
@@ -498,7 +496,7 @@
     stateTimer = setTimeout(() => {
       const gated = S.gated || Boolean(layer.querySelector(".picker,.gate")), st = engine.status();
       const msg = {signedIn: Boolean(bingr.session), account: bingr.session?.user?.email || "", profile: !gated && S.profile ? shellProfile(S.profile) : null,
-        profiles: (S.profiles || []).slice(0, 20).map(shellProfile), trakt: {status: traktState(), username: "", canLink: canLinkTrakt()},
+        profiles: (S.profiles || []).slice(0, 20).map(shellProfile), trakt: {status: traktState(), username: "", canLink: false},
         sync: {lastSync: st.lastSync || 0, pending: st.pending || 0, error: errorText(st.lastError)}};
       if (faceID.available) msg.faceID = {enabled: faceID.enabled};
       toShell("state", msg);
@@ -513,8 +511,7 @@
         case "switchProfile": { const p = (S.profiles || []).find(x => x.id === c.id); if (p) await chooseProfile(p); break; }
         case "chooseProfile": if (!S.gated) await openPicker(); break;
         case "logout": await doLogout(); break;
-        case "traktLink": if (C.traktClientId) await startOAuth(); else openTrakt(); break;
-        case "traktUnlink": await engine.unlink(); engine.stop(); S.viaBingr = false; invalidate(); renderTab(); reportState(); break;
+        case "traktLink": openTrakt(); break;   // geen eigen koppelflow meer: toont hoe je Trakt in Bingr koppelt
         case "sync": if (engine.linked()) { await engine.flush(); await engine.pull(true); invalidate(); renderTab(); } reportState(); break;
         case "faceID":
           if (!faceID.available) break;
@@ -574,72 +571,29 @@
     reportState();
   }
 
-  // ---------- Trakt koppelen ----------
-  async function startOAuth() {
-    const p = hasBridge() ? await native("pkce") : await L.pkce(), redirect = redirectURI();
-    store.set("track.oauth", JSON.stringify({verifier: p.verifier, state: p.state, scope: S.scope, redirect, ts: Date.now()}));
-    const url = L.authorizeURL(C.traktClientId, redirect, p);
-    if (hasBridge()) { await native("open", {url}); return; }
-    if (!toShell("oauth", {url, redirect})) location.assign(url);
-  }
-  async function completeOAuth(raw) {
-    const pending = (() => { try { return JSON.parse(store.get("track.oauth") || "null"); } catch { return null; } })();
-    const r = pending && L.parseOAuthReturn(raw, pending.redirect);
-    if (!r) return false;
-    store.del("track.oauth");
-    if (r.state !== pending.state || Date.now() - pending.ts > 15 * 60000 || pending.scope !== S.scope) { toast(t("oauthFailed")); return true; }
-    if (!r.code) { toast(t("oauthDenied")); return true; }
-    try {
-      const res = await http(TraktCore.AUTH_BASE + "/oauth/token", {code: r.code, client_id: C.traktClientId, redirect_uri: pending.redirect, grant_type: "authorization_code", code_verifier: pending.verifier});
-      if (res.status !== 200 || !res.data?.access_token) throw new Error("token");
-      await engine.setSession(res.data, C.traktClientId); S.viaBingr = false;
-      invalidate(); engine.start(); void engine.tick(); toast(t("linkedToast"));
-    } catch { toast(t("oauthFailed")); }
-    return true;
-  }
-  window.bingrTrackOAuth = async raw => { const done = await completeOAuth(String(raw)); if (done) { if (!shell) location.hash = "#instellingen"; renderTab(); reportState(); } return done; };
-  window.oauth = window.bingrTrackOAuth;   // naam uit de brug van de schillen
-
-  async function startDevice(box, close) {
-    const cfg = S.traktCfg; if (!cfg?.id || !cfg.secret) return;
-    const base = TraktCore.AUTH_BASE + "/oauth/device/";
-    const cur = S.scope;
-    const c = await http(base + "code", {client_id: cfg.id});
-    if (c.status !== 200 || !c.data?.device_code) throw new Error("code");
-    const note = h("p", null, t("deviceCode")), code = h("div", {class: "code"}, c.data.user_code);
-    box.replaceChildren(sheetHead(t("traktSheetTitle"), close), note, code, ext("https://trakt.tv/activate", {class: "btn"}, t("openTrakt")));
-    const expires = Date.now() + Math.min(900, c.data.expires_in) * 1000; let wait = Math.max(1, Number(c.data.interval) || 5) * 1000;
-    while (box.isConnected && S.scope === cur && Date.now() + wait < expires) {
-      await new Promise(r => setTimeout(r, wait));
-      if (!box.isConnected || S.scope !== cur) return;
-      const res = await http(base + "token", {code: c.data.device_code, client_id: cfg.id, client_secret: cfg.secret}).catch(() => ({status: 0}));
-      if (res.status === 200 && res.data?.access_token) {
-        await engine.setSession(res.data, cfg.id); S.viaBingr = false; invalidate(); engine.start(); void engine.tick(); close(); toast(t("linkedToast")); renderTab(); return;
-      }
-      if (res.status === 429) wait += 5000; else if ([404, 409, 410, 418].includes(res.status)) { note.textContent = t("codeExpired"); return; }
-    }
-    if (box.isConnected) note.textContent = t("codeExpired");
+  // ---------- Trakt (alleen via Bingr) ----------
+  // Track koppelt Trakt niet zelf: de koppeling staat in het Bingr-account (Mijn Bingr, Trakt; hoofdprofiel, Lifetime).
+  const BINGR_ACCOUNT_URL = "https://bingr.online/account/";
+  const traktReady = () => data.mode() === "live" || data.mode() === "demo";
+  /** Acties die Trakt nodig hebben (gezien, kijklijst, beoordelen, lijsten): zonder koppeling dezelfde melding in plaats van een koppelscherm. */
+  function needTrakt(item) {
+    if (item?.demo || traktReady()) return false;
+    openTrakt(); return true;
   }
   function openTrakt() {
-    openSheet(t("traktSheetTitle"), (box, close) => {
-      box.append(sheetHead(t("traktSheetTitle"), close), h("p", null, t("traktIntro")));
-      const err = h("p", {class: "err", role: "alert"});
-      if (engine.linked()) {
-        box.append(h("p", null, t("traktLinkedText") + (S.viaBingr ? " (" + t("viaBingr") + ")" : "")));
-        if (engine.status().needsRelink) box.append(h("p", {class: "err", role: "alert"}, t("err_relink")));
-        const canLink = Boolean(C.traktClientId || (S.traktCfg?.id && S.traktCfg.secret));
-        if (engine.status().needsRelink && canLink) box.append(h("button", {type: "button", class: "btn", onclick: () => linkAction(box, close, err)}, t("relinkBtn")), err);
-        box.append(h("button", {type: "button", class: "btn ghost", onclick: async () => { await engine.unlink(); engine.stop(); S.viaBingr = false; invalidate(); close(); toast(t("unlinkedToast")); renderTab(); }}, t("unlink")));
-      } else if (C.traktClientId || (S.traktCfg?.id && S.traktCfg.secret)) {
-        box.append(h("button", {type: "button", class: "btn", onclick: () => linkAction(box, close, err)}, t("linkTrakt")), err);
+    openSheet(t("trakt"), (box, close) => {
+      const st = engine.status();
+      box.append(sheetHead(t("trakt"), close));
+      if (engine.linked() && !st.needsRelink) {
+        box.append(h("p", null, t("traktViaBingrText")));
+      } else if (engine.linked()) {
+        box.append(h("div", {class: "note"}, h("strong", null, t("traktRelinkTitle")), h("span", {class: "small", role: "alert"}, t("err_relink"))));
       } else {
-        box.append(h("div", {class: "note"}, h("strong", null, t("traktUnavailable")), h("span", {class: "small"}, t("traktAdmin"))));
-        if (!bingr.session) box.append(h("button", {type: "button", class: "btn ghost", onclick: () => { close(); openAccount(); }}, t("login")));
+        box.append(h("div", {class: "note"}, h("strong", null, t("traktNotLinked")), h("span", {class: "small"}, t("traktNotLinkedText")), h("span", {class: "small"}, t("traktAutoJoin"))));
       }
+      if (!bingr.session) box.append(h("button", {type: "button", class: "btn ghost", onclick: () => { close(); openAccount(); }}, t("login")));
+      box.append(ext(BINGR_ACCOUNT_URL, {class: "btn"}, t("openBingr")));
     });
-  }
-  async function linkAction(box, close, err) {
-    try { if (C.traktClientId) await startOAuth(); else await startDevice(box, close); } catch { err.textContent = t("oauthFailed"); }
   }
 
   // ---------- details van een titel ----------
@@ -673,24 +627,24 @@
         const actions = h("div", {class: "actions"});
         const wl = h("button", {type: "button", class: "btn ghost sm", "aria-pressed": String(data.inWatchlist(d))});
         const wlLabel = () => { wl.textContent = data.inWatchlist(d) ? "✓ " + t("inWatchlist") : "+ " + t("addWatchlist"); wl.setAttribute("aria-pressed", String(data.inWatchlist(d))); };
-        wl.onclick = () => { if (d.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(d); invalidate(); wlLabel(); };
+        wl.onclick = () => { if (needTrakt(d)) return; if (d.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(d); invalidate(); wlLabel(); };
         wlLabel(); actions.append(wl);
         if (d.kind === "movie") {
           const seen = h("button", {type: "button", class: "btn ghost sm"});
           const sl = () => { seen.textContent = data.movieSeen(d) ? "✓ " + (data.movieSeenSource(d) === "bingr" ? t("seenInBingr") : t("seen")) : t("markSeen"); };
-          seen.onclick = () => { if (data.movieSeenSource(d) === "bingr") { toast(t("seenInBingrNote")); return; } if (d.demo || data.mode() === "demo") demoNote(); data.toggleMovieSeen(d); invalidate(); sl(); };
+          seen.onclick = () => { if (data.movieSeenSource(d) === "bingr") { toast(t("seenInBingrNote")); return; } if (needTrakt(d)) return; if (d.demo || data.mode() === "demo") demoNote(); data.toggleMovieSeen(d); invalidate(); sl(); };
           sl(); actions.append(seen);
         }
         actions.append(ext(bingrURL(d), {class: "btn sm"}, t("openInBingr")));
         body.append(actions);
         const rate = h("div", {class: "stars", role: "group", "aria-label": t("ratingOf")});
-        const drawRate = () => { const v = Math.round(data.ratingOf(d) / 2); rate.replaceChildren(...[1, 2, 3, 4, 5].map(n => h("button", {type: "button", "aria-pressed": String(n <= v), "aria-label": n + " / 5", onclick: () => { if (d.demo || data.mode() === "demo") demoNote(); data.setRating(d, n === v ? 0 : n * 2); invalidate(); drawRate(); }}, icon("star", 26, 1.6, n <= v ? "currentColor" : "none")))); };
+        const drawRate = () => { const v = Math.round(data.ratingOf(d) / 2); rate.replaceChildren(...[1, 2, 3, 4, 5].map(n => h("button", {type: "button", "aria-pressed": String(n <= v), "aria-label": n + " / 5", onclick: () => { if (needTrakt(d)) return; if (d.demo || data.mode() === "demo") demoNote(); data.setRating(d, n === v ? 0 : n * 2); invalidate(); drawRate(); }}, icon("star", 26, 1.6, n <= v ? "currentColor" : "none")))); };
         drawRate(); body.append(h("div", null, h("p", {class: "small"}, t("ratingOf")), rate));
         const rts = ratingsSection(d); if (rts) body.append(rts);
         if (data.mode() !== "public") {
           const sel = h("select", {"aria-label": t("addToList")}, h("option", {value: ""}, t("addToList")));
           data.lists().then(ls => { if (!wasBack()) return; for (const l of ls) sel.append(h("option", {value: l.id}, l.name)); sel._lists = ls; }).catch(() => {});
-          sel.onchange = () => { const l = (sel._lists || []).find(x => String(x.id) === sel.value); if (l) { if (d.demo) demoNote(); data.addToList(l, d); toast(t("addedToList")); } sel.value = ""; };
+          sel.onchange = () => { const l = (sel._lists || []).find(x => String(x.id) === sel.value); if (l) { if (needTrakt(d)) { sel.value = ""; return; } if (d.demo) demoNote(); data.addToList(l, d); toast(t("addedToList")); } sel.value = ""; };
           body.append(sel);
         }
       })();
@@ -766,6 +720,7 @@
       ev.stopPropagation();
       if (data.seenSource(en) === "bingr") { toast(t("seenInBingrNote")); return; }   // Track schrijft nooit naar Bingr
       if (en.at && Date.parse(en.at) > Date.now()) { toast(t("notAired")); return; }
+      if (needTrakt(en.show)) return;
       if (en.show.demo || data.mode() === "demo") demoNote();
       const on = data.toggleSeen(en); invalidate();
       b.setAttribute("aria-pressed", String(on)); mark(); after(on);
@@ -834,7 +789,7 @@
   function demoBanner() {
     if (data.mode() === "live") return null;
     const demo = data.mode() === "demo";   // voorbeeldgegevens bestaan alleen in tests
-    return h("div", {class: "note demo"}, h("strong", null, t(demo ? "demoTitle" : "unlinkedTitle")), h("span", null, t(demo ? "demoText" : "unlinkedText")), h("button", {type: "button", class: "btn sm", onclick: openTrakt}, t("linkTrakt")));
+    return h("div", {class: "note demo"}, h("strong", null, t(demo ? "demoTitle" : "unlinkedTitle")), h("span", null, t(demo ? "demoText" : "unlinkedText")), h("button", {type: "button", class: "btn sm", onclick: openTrakt}, t("openBingr")));
   }
 
 
@@ -889,11 +844,12 @@
   function cardMenu(item, en) {
     const inWl = data.inWatchlist(item);
     const out = [[t("details"), () => openDetail(item)],
-      [inWl ? t("removeWatchlist") : t("addWatchlist"), () => { if (item.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(item); invalidate(); toast(inWl ? t("removeWatchlist") : t("inWatchlist")); renderTab(); }]];
+      [inWl ? t("removeWatchlist") : t("addWatchlist"), () => { if (needTrakt(item)) return; if (item.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(item); invalidate(); toast(inWl ? t("removeWatchlist") : t("inWatchlist")); renderTab(); }]];
     const seen = en ? data.isSeen(en) : item.kind === "movie" ? data.movieSeen(item) : null;
     if (seen != null) out.push([seen ? t("markUnseen") : t("markSeen"), () => {
       if ((en ? data.seenSource(en) : data.movieSeenSource(item)) === "bingr") { toast(t("seenInBingrNote")); return; }
       if (en?.at && Date.parse(en.at) > Date.now() && !seen) { toast(t("notAired")); return; }
+      if (needTrakt(item)) return;
       if (item.demo || data.mode() === "demo") demoNote();
       en ? data.toggleSeen(en) : data.toggleMovieSeen(item); invalidate(); renderTab();
     }]);
@@ -920,7 +876,7 @@
     const draw = on => b.replaceChildren(icon(on ? "check" : "plus", 20, 2.6));
     draw(data.inWatchlist(item));
     b.onclick = ev => {
-      ev.stopPropagation(); if (item.demo || data.mode() === "demo") demoNote();
+      ev.stopPropagation(); if (needTrakt(item)) return; if (item.demo || data.mode() === "demo") demoNote();
       const on = data.toggleWatchlist(item); invalidate(); b.setAttribute("aria-pressed", String(on)); draw(on); toast(on ? t("inWatchlist") : t("removeWatchlist"));
     };
     return b;
@@ -1177,7 +1133,7 @@
       if (S.listOpen && !S.listOpen.smart && S.listOpen.mine) { const open = S.listOpen; const items = await data.listItems(open); if (live()) openedList(open, items); return; }
       const ls = await cached("lists", 30000, () => data.lists()); if (!live()) return;
       const name = h("input", {type: "text", placeholder: t("listName"), "aria-label": t("listName"), maxlength: "100"});
-      const form = h("form", {class: "inline-form", onsubmit: async e => { e.preventDefault(); const n = name.value.trim(); if (!n) return; if (data.mode() === "demo") demoNote(); try { await data.createList(n); invalidate(); run(); } catch { toast(t("loadFailed")); } }},
+      const form = h("form", {class: "inline-form", onsubmit: async e => { e.preventDefault(); const n = name.value.trim(); if (!n) return; if (needTrakt()) return; if (data.mode() === "demo") demoNote(); try { await data.createList(n); invalidate(); run(); } catch { toast(t("loadFailed")); } }},
         name, h("button", {type: "submit", class: "btn sm"}, t("create")));
       out.replaceChildren(data.mode() === "public" ? empty(t("unlinkedText")) : form,
         ls.length ? h("div", {class: "rows"}, ls.map(l => h("button", {type: "button", class: "row", onclick: () => { S.listOpen = {...l, mine: true}; run(); }}, h("div", {class: "row-main"}, h("div", {class: "row-title"}, l.name), h("div", {class: "row-sub"}, t("items", l.count))), icon("right", 16, 2.4)))) : empty(t("emptyLists")), demoBanner());
@@ -1338,7 +1294,6 @@
   window.BingrTrack = {
     setTab(id) { if (TABS.includes(id)) location.hash = "#" + id; },
     setInsets(o = {}) { const r = document.documentElement.style; if (o.top != null) r.setProperty("--safe-top", o.top + "px"); if (o.bottom != null) r.setProperty("--safe-bottom", o.bottom + "px"); if (o.tabbar != null) r.setProperty("--shell-tabbar-h", o.tabbar + "px"); },
-    oauth: window.bingrTrackOAuth,
     get tab() { return S.tab; }
   };
 
@@ -1370,8 +1325,6 @@
     else if (p) { try { const lock = await bingr.profileLock(p.id); if (!lock.pinHash && !lock.pin) start = p; } catch { start = p; } }
     if (!S.profiles.length) { showLoginGate({error: t("noProfiles")}); return; }
     if (start) await activateProfile(start); else if (S.profiles.length === 1) await chooseProfile(S.profiles[0]); else await openPicker();
-    const returned = location.search.includes("state=") ? await completeOAuth(location.href) : false;
-    if (returned) { history.replaceState(null, "", location.pathname + (shell ? "?shell=" + shell : "")); if (!shell) location.hash = "#instellingen"; renderTab(); }
     reportState();
   }
   boot();

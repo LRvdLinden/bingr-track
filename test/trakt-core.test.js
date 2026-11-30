@@ -144,7 +144,7 @@ test("ontkoppelen wist sessie en wachtrij", async () => {
   assert.equal(s.files.size, 0);
 });
 
-test("OAuth (verversen, intrekken) gaat naar auth.trakt.tv, de rest naar api.trakt.tv", async () => {
+test("OAuth (verversen) gaat naar auth.trakt.tv, de rest naar api.trakt.tv; nooit intrekken", async () => {
   const s = setup(({url}) => url.includes("/oauth/token") ? ok({access_token: "A2", refresh_token: "R2", expires_in: 86400, created_at: Math.floor(1_000_000_000_000 / 1000)}) : ok([]));
   await s.engine.load("u1"); await s.engine.setSession(fresh(s, 1800), "cid");
   await s.engine.api("/sync/last_activities");
@@ -152,8 +152,98 @@ test("OAuth (verversen, intrekken) gaat naar auth.trakt.tv, de rest naar api.tra
   assert.ok(s.calls.some(c => c.url === "https://api.trakt.tv/sync/last_activities"));
   assert.ok(!s.calls.some(c => c.url.includes("api.trakt.tv/oauth")));
   await s.engine.unlink();
-  const rev = s.calls.find(c => c.url === "https://auth.trakt.tv/oauth/revoke");
-  assert.ok(rev && rev.body.token === "A2" && rev.body.client_id === "cid");
+  assert.ok(!s.calls.some(c => c.url.includes("/oauth/revoke")), "het token is ook van Bingr: nooit intrekken");
+  assert.equal(s.engine.linked(), false);
+});
+
+function sharedEngine(handler, state) {
+  const files = new Map(); const calls = []; let t = 1_000_000_000_000;
+  const deps = {now: () => t, timers: {setTimeout: () => 0, clearTimeout() {}}, sleep: async ms => { t += ms; }, getClient: () => ({id: "cid", secret: "sec"}),
+    store: {read: async k => files.get(k) ?? null, write: async (k, v) => { files.set(k, v); }, clear: async k => { files.delete(k); }},
+    http: async (url, body, headers, method) => { calls.push({url, body, headers, method}); return handler({url, body, headers, method, calls}); },
+    loadSharedTokens: async () => { if (state.fail) throw new Error("offline"); return state.tokens; },
+    saveSharedTokens: async tok => { if (state.saveFail) throw new Error("offline"); state.saved.push(tok); state.tokens = tok; return null; }};
+  return {engine: createEngine(deps), calls, files, now: () => t, advance: ms => { t += ms; }};
+}
+const pair = (access, refresh, at) => ({access_token: access, refresh_token: refresh, expiresAt: at});
+
+test("Bingr-token: wordt uit het account overgenomen (geen eigen koppelflow)", async () => {
+  const state = {tokens: pair("BA", "BR", 1_000_000_000_000 + 20 * 3600_000), saved: []};
+  const s = sharedEngine(() => ok([]), state);
+  await s.engine.load("u1");
+  assert.equal(s.engine.linked(), false);
+  await s.engine.syncShared();
+  assert.equal(s.engine.linked(), true);
+  assert.equal(await s.engine.token(), "BA");
+  assert.equal(s.calls.filter(c => c.url.includes("/oauth/")).length, 0);
+});
+
+test("Bingr-token: na verversen direct het nieuwe paar terug in het Bingr-account", async () => {
+  const state = {tokens: pair("BA", "BR", 1_000_000_000_000 + 1800_000), saved: []};
+  const s = sharedEngine(({url, body}) => url.endsWith("/oauth/token") ? ok({access_token: "A2", refresh_token: "R2", expires_in: 86400, created_at: 1_000_000_000}) : ok([]), state);
+  await s.engine.load("u1"); await s.engine.syncShared();
+  assert.equal(await s.engine.token(), "A2");
+  const used = s.calls.find(c => c.url.endsWith("/oauth/token")).body;
+  assert.equal(used.refresh_token, "BR"); assert.equal(used.client_id, "cid");
+  assert.equal(state.saved.length, 1);
+  assert.equal(state.saved[0].access_token, "A2"); assert.equal(state.saved[0].refresh_token, "R2");
+});
+
+test("Bingr-token: heeft het account al een nieuwer paar, dan niet verversen maar overnemen", async () => {
+  const state = {tokens: pair("BA", "BR", 1_000_000_000_000 + 1800_000), saved: []};
+  const s = sharedEngine(() => ok([]), state);
+  await s.engine.load("u1"); await s.engine.syncShared();
+  state.tokens = pair("NA", "NR", 1_000_000_000_000 + 24 * 3600_000);   // Bingr verversde net
+  assert.equal(await s.engine.token(), "NA");
+  assert.equal(s.calls.filter(c => c.url.endsWith("/oauth/token")).length, 0);
+});
+
+test("Bingr-token: invalid_grant, maar het account heeft een nieuwer paar: overnemen, niet opnieuw koppelen", async () => {
+  const state = {tokens: pair("BA", "BR", 1_000_000_000_000 + 1800_000), saved: []};
+  let loads = 0;
+  const s = sharedEngine(({url}) => url.endsWith("/oauth/token") ? {status: 400, data: {error: "invalid_grant"}} : ok([]), state);
+  await s.engine.load("u1"); await s.engine.syncShared();
+  const orig = state.tokens;
+  Object.defineProperty(state, "tokens", {get() { loads++; return loads >= 2 ? pair("NA", "NR", 1_000_000_000_000 + 24 * 3600_000) : orig; }, configurable: true});
+  assert.equal(await s.engine.token(), "NA");
+  assert.equal(s.engine.needsRelink, false);
+});
+
+test("Bingr-token: blijvend invalid_grant geeft 'Koppel Trakt opnieuw in Bingr' en de sessie blijft", async () => {
+  const state = {tokens: pair("BA", "BR", 1_000_000_000_000 + 1800_000), saved: []};
+  const s = sharedEngine(({url}) => url.endsWith("/oauth/token") ? {status: 400, data: {error: "invalid_grant"}} : ok([]), state);
+  await s.engine.load("u1"); await s.engine.syncShared();
+  await s.engine.token();
+  assert.equal(s.engine.needsRelink, true);
+  assert.equal(s.engine.status().errorKey, "relink");
+  assert.equal(s.engine.linked(), true);
+  assert.equal(state.saved.length, 0);
+});
+
+test("Bingr-token: terugzetten mislukt (offline), dan later opnieuw; Bingr-storing logt niemand uit", async () => {
+  const state = {tokens: pair("BA", "BR", 1_000_000_000_000 + 1800_000), saved: [], saveFail: true};
+  const s = sharedEngine(({url}) => url.endsWith("/oauth/token") ? ok({access_token: "A2", refresh_token: "R2", expires_in: 86400, created_at: 1_000_000_000}) : ok([]), state);
+  await s.engine.load("u1"); await s.engine.syncShared();
+  await s.engine.token();
+  assert.equal(state.saved.length, 0);
+  state.saveFail = false;
+  await s.engine.tick();
+  assert.equal(state.saved.length, 1);
+  assert.equal(state.saved[0].refresh_token, "R2");
+  state.fail = true;
+  await s.engine.syncShared();
+  assert.equal(s.engine.linked(), true);   // storing in Bingr: niets veranderen
+});
+
+test("Bingr-token: in Bingr losgekoppeld, dan stopt Track ook (lokaal, zonder in te trekken)", async () => {
+  const state = {tokens: pair("BA", "BR", 1_000_000_000_000 + 20 * 3600_000), saved: []};
+  const s = sharedEngine(() => ok([]), state);
+  await s.engine.load("u1"); await s.engine.syncShared();
+  assert.equal(s.engine.linked(), true);
+  state.tokens = null;
+  await s.engine.syncShared();
+  assert.equal(s.engine.linked(), false);
+  assert.ok(!s.calls.some(c => c.url.includes("/oauth/revoke")));
 });
 
 test("refresh-token is single-use: beide tokens worden vervangen, ook zonder nieuwe refresh-token", async () => {
