@@ -141,9 +141,7 @@ private fun ProfileMenu(actions: ProfileActions) {
         }
         if (others.isNotEmpty()) MenuDivider()
         Item(stringResource(R.string.menu_switch_profile), icon = Icons.Default.People) { close(); actions.onSwitch() }
-        if (ShellState.canManage) {
-            Item(stringResource(R.string.menu_manage_profiles), icon = Icons.Default.Edit) { close(); actions.onManage() }
-        }
+        Item(stringResource(R.string.menu_manage_profiles), icon = Icons.Default.Edit) { close(); actions.onManage() }
         Item(stringResource(R.string.menu_settings), icon = Icons.Default.Settings) { close(); actions.onSettings() }
         Item(stringResource(R.string.menu_account), icon = Icons.Default.AccountCircle) { close(); actions.onAccount() }
         Item(stringResource(R.string.menu_support), icon = Icons.Default.SupportAgent) { close(); actions.onSupport() }
