@@ -63,7 +63,7 @@ struct RootView: View {
                     .tag(tab)
             }
         }
-        .tint(Color(hex: 0xff6a72))
+        .tint(Color(hex: 0xE50914))
         .background(Color.black.ignoresSafeArea())
         .onChange(of: shell.selected) { tab in shell.userSelected(tab) }
         .reviewPrompt(shell: shell)

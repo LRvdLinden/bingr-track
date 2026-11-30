@@ -107,7 +107,7 @@ struct SettingsView: View {
             HStack {
                 Text("Trakt").foregroundStyle(.white)
                 Spacer()
-                Text(traktValue).foregroundStyle(traktActionable ? Color(hex: 0xff6a72) : muted).multilineTextAlignment(.trailing)
+                Text(traktValue).foregroundStyle(traktActionable ? Color(hex: 0xFF2A35) : muted).multilineTextAlignment(.trailing)
             }
         }
         .buttonStyle(.plain)
@@ -155,7 +155,7 @@ struct SettingsView: View {
                 if !available { Text("Niet beschikbaar op dit toestel").font(.footnote).foregroundStyle(muted) }
             }
         }
-        .tint(Color(hex: 0xff454f))
+        .tint(Color(hex: 0xE50914))
         .disabled(!available || !state.signedIn)
     }
 
