@@ -12,6 +12,13 @@ srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet,
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 base = f"http://127.0.0.1:{srv.server_address[1]}/"
 fails = []
+def make_png(w, h):
+    """Kleine verloop-PNG (zonder bibliotheken) als nagebootste poster of still."""
+    import zlib, struct
+    raw = b"".join(b"\x00" + b"".join(bytes((40 + 150 * x // w, 70 + 100 * y // h, 160 - 90 * x // w)) for x in range(w)) for y in range(h))
+    chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
+POSTER, STILL = make_png(40, 60), make_png(64, 36)
 def check(ok, msg):
     print(("ok   " if ok else "FOUT ") + msg)
     if not ok: fails.append(msg)
@@ -24,12 +31,12 @@ with sync_playwright() as p:
         pg.on("pageerror", lambda e: errs.append(str(e)))
         pg.on("console", lambda m: errs.append(m.text) if m.type == "error" and "ERR_" not in m.text and "Failed to load resource" not in m.text else None)
         pg.route("**/*", lambda r: r.continue_() if r.request.url.startswith(base) else r.abort())
-        pg.goto(base + url); pg.wait_for_selector(".page .head"); pg.wait_for_timeout(500)
+        pg.goto(base + url); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(700)
         return pg, errs
     # --- telefoon 390
     pg, errs = page(390, 844)
     pg.screenshot(path=f"{out}/m-vandaag.png")
-    check(pg.locator(".hero-title").inner_text() == "De Wachters", "Vandaag toont Verder kijken (De Wachters)")
+    check(pg.locator("#sec-verder .card-txt b").first.inner_text() == "De Wachters", "Vandaag toont Verder kijken (De Wachters)")
     check(pg.locator(".tabbar").is_visible() and not pg.locator(".side").is_visible(), "onderbalk zichtbaar, zijbalk verborgen < 900px")
     check(pg.locator(".tabbar a").count() == 5, "vijf tabs")
     btn = pg.locator(".profile-btn").bounding_box()
@@ -38,7 +45,7 @@ with sync_playwright() as p:
     av = pg.locator(".profile-btn .avatar").bounding_box()
     check(av["width"] == 30 and av["height"] == 30, "avatar 30px")
     check(pg.locator(".profile-btn").evaluate("e=>getComputedStyle(e).backgroundColor") == "rgba(0, 0, 0, 0)", "profielknop zonder capsule")
-    check(pg.locator(".shelf-row .pcard").count() >= 3, "Vandaag uit heeft kaarten")
+    check(pg.locator("#sec-beginnen .card").count() >= 3, "Beginnen met kijken heeft kaarten")
     pg.click(".profile-btn"); pg.wait_for_selector(".menu")
     pg.screenshot(path=f"{out}/m-menu.png")
     labels = [x.strip() for x in pg.locator(".menu .m-item").all_inner_texts()]
@@ -61,7 +68,7 @@ with sync_playwright() as p:
     pg.locator(".day").nth(1).click(); pg.wait_for_timeout(300); pg.screenshot(path=f"{out}/m-agenda-morgen.png")
     # titel openen
     pg.click('.tabbar a[data-tab="ontdekken"]'); pg.wait_for_timeout(500)
-    pg.locator(".grid .pcard").first.click(); pg.wait_for_selector(".sheet .actions"); pg.wait_for_timeout(300)
+    pg.locator("#sec-trending .card-art").first.click(); pg.wait_for_selector(".sheet .actions"); pg.wait_for_timeout(300)
     pg.screenshot(path=f"{out}/m-detail.png"); pg.keyboard.press("Escape")
     check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "geen horizontale scroll op 390px")
     check(not errs, "geen scriptfouten: " + "; ".join(errs[:3]))
@@ -73,14 +80,121 @@ with sync_playwright() as p:
     pg, errs = page(1280, 844)
     pg.screenshot(path=f"{out}/d-vandaag.png")
     check(pg.locator(".side").is_visible() and not pg.locator(".tabbar").is_visible(), "zijbalk zichtbaar, onderbalk verborgen >= 900px")
-    sb = pg.locator(".side").bounding_box(); check(sb["width"] == 240, f"zijbalk 240px ({sb['width']})")
-    check("Bingr" in pg.locator(".side .brand").inner_text() and "Track" in pg.locator(".side .brand").inner_text(), "logo Bingr Track")
+    sb = pg.locator(".side").bounding_box(); check(sb["width"] == 232, f"zijbalk 232px ({sb['width']})")
+    check("BINGR" in pg.locator(".side .brand").inner_text() and "track" in pg.locator(".side .brand").inner_text(), "wordmerk BINGR track")
     for tab in ["agenda", "ontdekken", "lijsten", "instellingen"]:
         pg.click(f'.side a[data-tab="{tab}"]'); pg.wait_for_timeout(600); pg.screenshot(path=f"{out}/d-{tab}.png")
     pg.click('.side a[data-tab="lijsten"]')
     for seg in ["Geschiedenis", "Beoordelingen", "Statistieken", "Mijn lijsten"]:
-        pg.click(f'.chip:has-text("{seg}")'); pg.wait_for_timeout(500); pg.screenshot(path=f"{out}/d-lijsten-{seg.split()[0].lower()}.png")
+        pg.click(f'.chip:has-text("{seg}")'); pg.wait_for_timeout(700); pg.screenshot(path=f"{out}/d-lijsten-{seg.split()[0].lower()}.png")
     check(not errs, "geen scriptfouten (desktop): " + "; ".join(errs[:3]))
+    # --- Trakt-indeling: Vandaag, Agenda, Ontdekken, Lijsten (demo-gegevens)
+    pg, errs = page(1440, 900)
+    side = pg.locator(".side").inner_text()
+    for want in ["Zoeken", "Startpagina", "Verder kijken", "Kalender", "Aanbevolen", "Ontdekken", "Trending", "Uitgaven", "Verwacht", "Populair", "Lijsten", "Kijklijst", "Slimme lijsten", "Mijn lijsten", "Vind ik leuk", "Gedeeld", "Geschiedenis", "Bibliotheek", "Instellingen"]:
+        check(want in side, f"zijbalk bevat {want}")
+    check(pg.locator(".side .s-search .kbd").count() == 1 and pg.locator(".side .profile-btn .avatar").count() == 1 and pg.locator(".side .pname").inner_text() == "Gast", "zijbalk: zoeken met sneltoets en profiel met avatar en naam")
+    check(pg.locator(".profile-btn").count() == 1 and pg.locator(".profile-btn").get_attribute("aria-label") == "Profielmenu", "desktop: één profielknop (Profielmenu)")
+    check([x.strip() for x in pg.locator(".top .seg-b").all_inner_texts()] == ["Media", "Series", "Films"], "kop: Media / Series / Films")
+    check(pg.locator("#sec-verder h2").inner_text() == "Verder kijken" and pg.locator("#sec-beginnen h2").inner_text() == "Beginnen met kijken" and pg.locator("#sec-kalender h2").inner_text() == "Kalender" and pg.locator("#sec-aanbevolen h2").inner_text() == "Aanbevolen", "vier secties met kop")
+    n_land = pg.locator("#sec-verder .card").count(); vis = pg.evaluate("[...document.querySelectorAll('#sec-beginnen .card')].filter(c=>c.getBoundingClientRect().right<=innerWidth).length")
+    check(vis >= 7, f"desktop: veel kaarten naast elkaar ({vis} posters zichtbaar)")
+    first = pg.locator("#sec-verder .card").first
+    check("55 m" in first.locator(".pills").inner_text() and "over" in first.locator(".pills").inner_text(), "Verder kijken: pillen met duur en 'over'")
+    check(pg.locator("#sec-verder .bdg-abs", has_text="Nieuwe finale").count() >= 1, "Verder kijken: badge Nieuwe finale")
+    check("S2 • A5 - Het signaal" in first.inner_text(), "Verder kijken: S2 • A5 - titel")
+    check(pg.locator("#sec-beginnen .card", has_text="S1 • A1").count() >= 1 and pg.locator("#sec-beginnen .bdg-abs", has_text="Nieuw").count() >= 1, "Beginnen: S1 • A1 en badge Nieuw")
+    check(pg.locator(".streak").inner_text().strip() == "3-daagse reeks" and pg.locator(".streak .bars i").count() == 7, "streak-kaart: 3-daagse reeks met 7 streepjes")
+    rel = [x.strip() for x in pg.locator("#sec-kalender .pills .pill:not(.dot)").all_inner_texts()]
+    check("Vandaag" in rel and "Morgen" in rel and "Overmorgen" in rel and "Over 3 dagen" in rel, f"Kalender: dagbadges {sorted(set(rel))[:5]}")
+    check(pg.locator("#sec-kalender .pill.dot", has_text="Première").count() >= 1 and pg.locator("#sec-kalender .pill.dot", has_text="Nieuw").count() >= 1, "Kalender: badges Nieuw en Première")
+    check(pg.locator("#sec-kalender .seg.mini button").count() == 3 and pg.locator("#sec-kalender .sec-sub").inner_text() == "Alles", "Kalender: eigen segment, ondertitel Alles")
+    # vinkje werkt (optimistisch)
+    chk = first.locator(".check"); chk.click(); pg.wait_for_timeout(200)
+    check(chk.get_attribute("aria-pressed") == "true" and "done" in (first.get_attribute("class") or ""), "vinkje markeert als gezien (optimistisch)")
+    chk.click(); check(chk.get_attribute("aria-pressed") == "false", "vinkje is terug te zetten")
+    # kalendersegment
+    n_all = pg.locator("#sec-kalender .card").count()
+    pg.locator("#sec-kalender .seg.mini button").nth(2).click(); pg.wait_for_timeout(200)
+    check(pg.locator("#sec-kalender .sec-sub").inner_text() == "Films" and 0 < pg.locator("#sec-kalender .card").count() < n_all and pg.locator("#sec-kalender .card-txt span", has_text="Film").count() == pg.locator("#sec-kalender .card").count(), "Kalender: segment Films filtert")
+    pg.locator("#sec-kalender .seg.mini button").nth(0).click()
+    # inklappen
+    pg.click("#sec-verder .sec-toggle"); check(not pg.locator("#sec-verder .sec-body").is_visible() and pg.locator("#sec-verder .sec-toggle").get_attribute("aria-expanded") == "false", "sectie klapt in")
+    pg.click("#sec-verder .sec-toggle"); check(pg.locator("#sec-verder .sec-body").is_visible(), "sectie klapt weer uit")
+    # hover-menu
+    pg.locator("#sec-beginnen .card").first.hover(); check(pg.locator("#sec-beginnen .card").first.locator(".kebab").is_visible(), "desktop: ⋮ verschijnt bij hover")
+    pg.locator("#sec-beginnen .card").first.locator(".kebab").click(); pg.wait_for_selector(".menu")
+    check(all(x in pg.locator(".menu").inner_text() for x in ["Details", "kijklijst", "gezien", "Open in Bingr"]), "hover-menu heeft acties"); pg.keyboard.press("Escape")
+    # Media-schakelaar
+    pg.click('.top .seg-b:has-text("Films")'); pg.wait_for_timeout(500)
+    check(pg.locator("#sec-verder .card").count() == 1 and pg.locator("#sec-beginnen .card").count() >= 2 and pg.locator("#sec-beginnen .card-txt span", has_text="S1").count() == 0, "Films: alleen films op de startpagina")
+    check(pg.locator("#sec-kalender .seg.mini").count() == 0, "Films: kalendersegment verborgen (de schakelaar bepaalt)")
+    pg.click('.top .seg-b:has-text("Series")'); pg.wait_for_timeout(500)
+    check(pg.locator("#sec-beginnen .card-txt span", has_text="S1").count() >= 3 and pg.locator("#sec-verder .card", has_text="Film").count() == 0, "Series: alleen series")
+    pg.screenshot(path=f"{out}/d-vandaag-series.png")
+    pg.click('.top .seg-b:has-text("Media")'); pg.wait_for_timeout(300)
+    # filter: sectie verbergen
+    pg.click('.top .tool-btn[aria-label="Filter"]'); pg.wait_for_selector(".sheet")
+    pg.click('.switch-row:has-text("Aanbevolen")'); pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    check(pg.locator("#sec-aanbevolen").count() == 0, "filter: Aanbevolen verborgen")
+    pg.click('.top .tool-btn[aria-label="Filter"]'); pg.click('.switch-row:has-text("Aanbevolen")'); pg.keyboard.press("Escape"); pg.wait_for_timeout(500)
+    check(pg.locator("#sec-aanbevolen").count() == 1, "filter: Aanbevolen terug")
+    # zijbalk-subitems en sneltoetsen
+    pg.click('.side a:text-is("Kalender")'); pg.wait_for_timeout(700)
+    check(pg.evaluate("location.hash") == "#vandaag/kalender" and pg.locator('.side .s-sub[aria-current=page]').inner_text() == "Kalender", "zijbalk: Kalender-subitem actief")
+    pg.keyboard.press("Control+k"); pg.wait_for_timeout(500)
+    check(pg.evaluate("location.hash") == "#ontdekken/zoeken" and pg.evaluate("document.activeElement.type") == "search", "Ctrl+K opent Zoeken met focus")
+    pg.keyboard.type("Zout"); pg.wait_for_timeout(900)
+    check("Zoutmeer" in pg.locator(".page").inner_text() and pg.locator(".page .grid .card").count() >= 1 and pg.locator("#sec-trending").count() == 0, "zoeken toont resultaten voor Zout")
+    pg.screenshot(path=f"{out}/d-zoeken.png")
+    pg.fill(".search input", ""); pg.keyboard.press("Escape"); pg.click('.side a:text-is("Populair")'); pg.wait_for_timeout(900)
+    check([x.strip() for x in pg.locator(".page .shelf h2").all_inner_texts()] == ["Trending", "Uitgaven", "Verwacht", "Populair"], "Ontdekken: Trending, Uitgaven, Verwacht, Populair")
+    pg.click(".page .shelf >> nth=0 >> .sec-link"); pg.wait_for_timeout(300)
+    check(pg.evaluate("getComputedStyle(document.querySelector('#sec-trending .hrow')).display") == "grid", "kop met pijltje toont alles als raster")
+    pg.goto(base + "#ontdekken"); pg.wait_for_timeout(500); pg.keyboard.press("/"); check(pg.evaluate("document.activeElement.type") == "search", "'/' focust het zoekveld")
+    # Agenda: week en maand
+    pg.click('.side a[data-tab="agenda"]'); pg.wait_for_timeout(700)
+    check(pg.locator(".strip .day").count() == 7 and pg.locator(".row").count() >= 4, "Agenda: week met afleveringen")
+    pg.click('.cal-tools .seg-b:has-text("Maand")'); pg.wait_for_timeout(700)
+    check(pg.locator(".mgrid .mc").count() == 42 and pg.locator(".mgrid .mc.has").count() >= 10, "Agenda: maandraster met dagen met afleveringen/films")
+    check(pg.locator(".mgrid .ev.film").count() >= 1 and pg.locator(".mgrid .ev:not(.film)").count() >= 1, "Agenda: films en series in het raster")
+    pg.screenshot(path=f"{out}/d-agenda-maand.png")
+    pg.locator(".mgrid .mc.has").nth(3).click(); pg.wait_for_timeout(300); check(pg.locator(".page .rows .row").count() >= 1, "Agenda: dag kiezen toont zijn items")
+    pg.click('.cal-tools [aria-label="Volgende week"]'); pg.wait_for_timeout(600); check(pg.locator(".mgrid .mc").count() == 42, "Agenda: volgende maand")
+    pg.click('.cal-tools .seg-b:has-text("Week")'); pg.wait_for_timeout(500); check(pg.locator(".strip .day").count() == 7, "Agenda: terug naar week")
+    # Lijsten
+    pg.click('.side a[data-nav="lijsten/kijklijst"]'); pg.wait_for_timeout(800)
+    check("8 van 18 afleveringen" in pg.locator(".page").inner_text() and pg.locator(".row .bar").count() >= 1 and "Nog niet begonnen" in pg.locator(".page").inner_text(), "Kijklijst: voortgangsbalk met 'x van y afleveringen'")
+    check(pg.locator(".chips .chip").count() == 9, "Lijsten: negen onderdelen")
+    pg.click('.side a[data-nav="lijsten/slimme-lijsten"]'); pg.wait_for_timeout(800)
+    check(pg.locator(".stackrow").count() == 4 and "Bijna klaar" in pg.locator(".page").inner_text(), "Slimme lijsten: vier lijsten")
+    pg.locator(".stackrow").first.click(); pg.wait_for_timeout(500); check(pg.locator(".page .grid .card").count() >= 1, "Slimme lijst opent als raster")
+    pg.click('.side a[data-nav="lijsten/mijn-lijsten"]'); pg.wait_for_timeout(700); check("Weekendseries" in pg.locator(".page").inner_text(), "Mijn lijsten")
+    pg.click('.side a[data-nav="lijsten/vind-ik-leuk"]'); pg.wait_for_timeout(700); check("Beste Nederlandse series" in pg.locator(".page").inner_text(), "Vind ik leuk")
+    pg.locator(".page .row").first.click(); pg.wait_for_timeout(500); check(pg.locator(".page .grid .card").count() >= 3, "Vind ik leuk: lijst openen")
+    pg.click('.side a[data-nav="lijsten/gedeeld"]'); pg.wait_for_timeout(700); check("Samen kijken" in pg.locator(".page").inner_text(), "Gedeeld")
+    pg.click('.side a[data-nav="lijsten/bibliotheek"]'); pg.wait_for_timeout(700); check(pg.locator(".page .grid .card").count() >= 4, "Bibliotheek: verzameling")
+    pg.click('.side a[data-nav="lijsten/geschiedenis"]'); pg.wait_for_timeout(700); check(pg.locator(".page .dayhead").count() >= 3, "Geschiedenis: per dag gegroepeerd")
+    pg.click('.side a[data-nav="lijsten/statistieken"]') if pg.locator('.side a[data-nav="lijsten/statistieken"]').count() else pg.goto(base + "#lijsten/statistieken"); pg.wait_for_timeout(700)
+    check("Kijktijd" in pg.locator(".page").inner_text() and pg.locator(".streak").count() == 1, "Statistieken met reeks")
+    check(not errs, "Trakt-indeling desktop: geen scriptfouten: " + "; ".join(errs[:3]))
+    # tablet 820 en telefoon: onderbalk, geen overflow
+    pg, errs = page(820, 1100)
+    check(pg.locator(".tabbar").is_visible() and not pg.locator(".side").is_visible() and pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "820 px: onderbalk, geen zijbalk, geen horizontale scroll")
+    pg.screenshot(path=f"{out}/t-vandaag.png")
+    for hsh in ["agenda", "ontdekken", "lijsten/slimme-lijsten", "lijsten/statistieken", "instellingen"]:
+        pg.goto(base + "#" + hsh); pg.wait_for_timeout(700); pg.screenshot(path=f"{out}/t-{hsh.replace('/', '_')}.png")
+        check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"820 px: {hsh} zonder horizontale scroll")
+    check(not errs, "tablet: geen scriptfouten")
+    pg, errs = page(390, 844)
+    for hsh in ["vandaag", "agenda", "ontdekken", "lijsten/geschiedenis", "lijsten/bibliotheek", "lijsten/statistieken"]:
+        pg.goto(base + "#" + hsh); pg.wait_for_timeout(700)
+        check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), f"390 px: {hsh} zonder horizontale scroll")
+    pg.goto(base + "#agenda"); pg.wait_for_timeout(500); pg.click('.cal-tools .seg-b:has-text("Maand")'); pg.wait_for_timeout(600); pg.screenshot(path=f"{out}/m-agenda-maand.png")
+    check(pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), "390 px: maandraster zonder horizontale scroll")
+    pg.goto(base + "#vandaag"); pg.wait_for_timeout(500); pg.click('.top .seg-b[aria-label="Films"]'); pg.wait_for_timeout(400); pg.screenshot(path=f"{out}/m-vandaag-films.png")
+    pg.goto(base + "#lijsten/slimme-lijsten"); pg.wait_for_timeout(600); pg.screenshot(path=f"{out}/m-lijsten-slim.png")
+    check(not errs, "telefoon: geen scriptfouten")
     # --- schil-modus (met nagebootste brug van de iOS- of Android-schil)
     STUB = """
       window.__msgs = [];
@@ -106,7 +220,9 @@ with sync_playwright() as p:
         states = [m for m in pg.evaluate("window.__msgs") if m.get("type") == "state"]
         check(states[-1]["profile"] and states[-1]["profile"]["name"] == "Gast", f"shell={sh}: na 'Doorgaan zonder account' meldt de web het profiel")
         check(states[-1]["trakt"]["status"] in ("unavailable", "unlinked") and "sync" in states[-1], f"shell={sh}: state bevat trakt en sync")
-        check(not pg.locator(".tabbar").is_visible() and not pg.locator(".side").is_visible(), f"shell={sh}: eigen navigatie verborgen")
+        check(pg.locator("#tabbar, #side, .tabfade, .tabbar, .side").count() == 0, f"shell={sh}: geen eigen onderbalk of zijbalk in de pagina")
+        check(pg.locator("nav:visible").count() == 0, f"shell={sh}: nergens een zichtbare web-navigatie")
+        check(pg.locator(".top").is_visible() and pg.locator(".top .seg").is_visible(), f"shell={sh}: wel de bovenbalk Media/Series/Films")
         check(pg.locator(".profile-btn").evaluate("e=>getComputedStyle(e).visibility") == "hidden", f"shell={sh}: web-profielknop verborgen (schil tekent hem)")
         pad = pg.locator(".page").evaluate("e=>parseFloat(getComputedStyle(e).paddingBottom)")
         check(pad >= (110 if sh == "ios" else 96), f"shell={sh}: onderpadding {pad}")
@@ -114,7 +230,13 @@ with sync_playwright() as p:
         check({"type": "tab", "id": "lijsten"} in pg.evaluate("window.__msgs"), f"shell={sh}: tab gemeld")
         n = len(pg.evaluate("window.__msgs")); pg.evaluate("window.shellCommand({cmd:'state'})"); pg.wait_for_timeout(300)
         check(len(pg.evaluate("window.__msgs")) > n, f"shell={sh}: shellCommand state antwoordt")
-        pg.screenshot(path=f"{out}/s-{sh}.png"); check(not errs, f"shell={sh}: geen scriptfouten: " + "; ".join(errs[:3]))
+        pg.screenshot(path=f"{out}/s-{sh}.png")
+        for hsh in ["#vandaag", "#agenda", "#ontdekken", "#lijsten", "#lijsten/geschiedenis"]:
+            pg.evaluate(f"location.hash='{hsh}'"); pg.wait_for_timeout(400)
+            check(pg.locator("#tabbar, #side, .tabbar, .side, nav:visible, .profile-btn:visible").count() == 0, f"shell={sh}: {hsh} zonder eigen balk, zijbalk of profielknop")
+        pg.set_viewport_size({"width": 1100, "height": 800}); pg.wait_for_timeout(400)
+        check(pg.locator("#tabbar, #side, .side").count() == 0 and pg.evaluate("document.documentElement.dataset.layout") == "stack", f"shell={sh}: ook op iPad-breedte geen zijbalk")
+        check(not errs, f"shell={sh}: geen scriptfouten: " + "; ".join(errs[:3]))
     # --- Bingr-account: inloggen, profielkeuze, profielmenu en pincode (nagebootste Supabase)
     CFG2 = "window.TRACK_CONFIG={traktClientId:'',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
     def supa(route):
@@ -132,7 +254,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); pg = ctx.new_page(); errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
     pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG2) if r.request.url.endswith("/config.js") else supa(r) if "supabase.co" in r.request.url else r.continue_() if r.request.url.startswith(base) else r.abort())
-    pg.goto(base); pg.wait_for_selector(".page .head"); pg.wait_for_timeout(400)
+    pg.goto(base); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(400)
     pg.click(".profile-btn"); pg.click(".menu .m-item:has-text('Inloggen bij Bingr')"); pg.wait_for_selector(".sheet form")
     pg.fill("input[type=email]", "a@b.c"); pg.fill("input[type=password]", "geheim"); pg.click(".sheet button[type=submit]")
     pg.wait_for_selector(".picker .pcell"); pg.screenshot(path=f"{out}/m-profielkeuze.png")
@@ -149,7 +271,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300); check("Onjuiste pincode" in pg.locator(".pin-msg").inner_text(), "Bingr: foute pincode wordt geweigerd")
     for k in "1234": pg.click(f".pin-keys button:text-is('{k}')")
     pg.wait_for_timeout(800); check(pg.locator(".profile-btn .avatar").inner_text() == "E", "Bingr: pincode 1234 geeft toegang tot Emma")
-    pg.reload(); pg.wait_for_selector(".page .head"); pg.wait_for_timeout(600)
+    pg.reload(); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(600)
     check(pg.locator(".profile-btn .avatar").inner_text() == "E", "Bingr: sessie en profiel blijven na herladen")
     pg.click(".profile-btn"); pg.click(".menu .m-item:has-text('Uitloggen')"); pg.wait_for_timeout(600)
     check(pg.locator(".profile-btn .avatar").inner_text() == "G", "Bingr: uitloggen geeft weer Gast")
@@ -183,26 +305,39 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={"width": w, "height": h}, locale="nl-NL")
         pg = ctx.new_page(); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
-        pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else trakt(r) if "api.trakt.tv" in r.request.url else r.continue_() if r.request.url.startswith(base) else r.abort())
+        def other(r):
+            u = r.request.url
+            if "image.tmdb.org" in u: return r.fulfill(status=200, content_type="image/png", body=STILL if "/w780/" in u else POSTER)
+            if "/functions/v1/title-meta" in u:
+                hd = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
+                if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=hd)
+                return r.fulfill(status=200, headers=hd, content_type="application/json", body=json.dumps({"poster": "/p1.jpg", "backdrop": "/b1.jpg", "overview": {"nl": "Omschrijving."}}))
+            return r.continue_() if u.startswith(base) else r.abort()
+        pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else trakt(r) if "api.trakt.tv" in r.request.url else other(r))
         if seed:
             pg.add_init_script("localStorage.setItem('track.v2.local.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")
-        pg.goto(base + url); pg.wait_for_selector(".page .head"); pg.wait_for_timeout(900)
+        pg.goto(base + url); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(1100)
         return pg, errs
     pg, errs = live_page(390, 844)
-    check(pg.locator(".hero-title").inner_text() == "Livestream", "live: Verder kijken uit Trakt")
-    check("30 min over" in pg.locator(".hero-left").inner_text(), "live: minuten over uit afspeelvoortgang")
+    check(pg.locator("#sec-verder .card-txt b").first.inner_text() == "Livestream", "live: Verder kijken uit Trakt")
+    check("S1 • A5 - Vijf" in pg.locator("#sec-verder .card-txt").first.inner_text(), "live: aflevering en titel onder de kaart")
+    check("6 over • 4 u, 40 m" in pg.locator("#sec-verder .pills").first.inner_text() and "50 m" in pg.locator("#sec-verder .pills").first.inner_text(), "live: pillen met duur en resterende afleveringen/tijd")
     check(pg.locator(".note:has-text('Voorbeeldgegevens')").count() == 0, "live: geen voorbeeldbanner")
-    check(pg.locator(".shelf-row .pcard").count() == 1, "live: Vandaag uit uit de kalender")
+    pg.wait_for_timeout(600)
+    check(pg.evaluate("document.querySelector('#sec-verder .card.land .art img')?.src || ''").endswith("/w780/b1.jpg"), "live: liggende kaart toont de still (backdrop) van TMDB")
+    check(pg.evaluate("document.querySelector('#sec-beginnen .card.post .art img')?.src || ''").endswith("/w342/p1.jpg"), "live: staande kaart toont de poster van TMDB")
+    pg.screenshot(path=f"{out}/m-live-vandaag.png")
+    check(pg.locator("#sec-kalender .card").count() == 1 and "Vandaag" in pg.locator("#sec-kalender .pills").inner_text(), "live: Kalender uit Trakt met dagbadge")
     pg.click('.tabbar a[data-tab="agenda"]'); pg.wait_for_timeout(700)
     check(pg.locator(".row:has-text('Livestream')").count() >= 1, "live: agenda toont aflevering")
     pg.locator(".row .check").first.click(); pg.wait_for_timeout(2500)
     check(any(p == "/sync/history" and "Livestream" not in (d or "") and '"number":5' in (d or "") for p, d in posted), "live: gezien gaat via de wachtrij naar Trakt /sync/history")
     pg.click('.tabbar a[data-tab="ontdekken"]'); pg.wait_for_timeout(600)
-    check(pg.locator(".grid .pcard").count() == 1 and "Trendserie" in pg.locator(".grid").inner_text(), "live: Ontdekken toont trending")
+    check("Trendserie" in pg.locator("#sec-trending").inner_text(), "live: Ontdekken toont trending")
     pg.click('.tabbar a[data-tab="lijsten"]'); pg.wait_for_timeout(600)
     check("Kijklijstserie" in pg.locator(".page").inner_text(), "live: kijklijst")
     pg.screenshot(path=f"{out}/m-live-lijsten.png")
-    for seg, want in [("Geschiedenis", "S1 · A4"), ("Beoordelingen", "★ 9"), ("Statistieken", "Kijktijd"), ("Mijn lijsten", "Favorieten")]:
+    for seg, want in [("Geschiedenis", "S1 • A4"), ("Beoordelingen", "★ 9"), ("Statistieken", "Kijktijd"), ("Mijn lijsten", "Favorieten")]:
         pg.click(f'.chip:has-text("{seg}")'); pg.wait_for_timeout(500)
         check(want in pg.locator(".page").inner_text(), f"live: {seg} toont {want}")
     pg.click('.tabbar a[data-tab="instellingen"]'); pg.wait_for_timeout(300)

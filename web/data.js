@@ -19,7 +19,12 @@
     haven: mk("Stille Haven", 7, "show", 2020),
     kapitein: mk("De Kapitein", 6, "movie", 2024),
     zeven: mk("Zeven Dagen", 5, "movie", 2023),
-    oostenwind: mk("Oostenwind", 6, "show", 2025)
+    oostenwind: mk("Oostenwind", 6, "show", 2025, {firstAired: new Date(Date.now() - 6 * 86400000).toISOString()}),
+    vuurtoren: mk("De Vuurtoren", 3, "show", 2026, {firstAired: new Date(Date.now() - 12 * 86400000).toISOString()}),
+    wintertuin: mk("Wintertuin", 1, "show", 2024),
+    nachtrit: mk("Nachtrit", 7, "movie", 2026, {runtime: 98}),
+    dageraad: mk("Rode Dageraad", 4, "movie", 2025, {runtime: 135}),
+    pier: mk("Pier 9", 0, "movie", 2026, {runtime: 104})
   };
   const demoCatalog = Object.values(D);
   const at = (base, days, h, m) => { const d = L.addDays(base, days); d.setHours(h, m, 0, 0); return d.toISOString(); };
@@ -47,13 +52,28 @@
     const s0 = Date.parse(L.ymd(start) + "T00:00:00"), s1 = s0 + days * 86400000;
     return out.filter(x => { const t = Date.parse(x.at); return t >= s0 && t < s1; });
   }
-  const demoState = {seen: new Set(), watchlist: new Set(["De Kapitein", "Glasbloem", "Oostenwind"]), ratings: new Map([["Zoutmeer", 9], ["Het Veerhuis", 8], ["De Kapitein", 7]]), lists: [{id: "demo1", name: "Weekendseries", items: ["Zoutmeer", "Het Veerhuis"]}]};
+  const demoState = {seen: new Set(), watchlist: new Set(["De Kapitein", "Glasbloem", "Oostenwind", "Noordlicht", "Late Gasten", "Zeven Dagen", "De Vuurtoren", "Nachtrit"]), ratings: new Map([["Zoutmeer", 9], ["Het Veerhuis", 8], ["De Kapitein", 7]]), lists: [{id: "demo1", name: "Weekendseries", items: ["Zoutmeer", "Het Veerhuis", "Stille Haven"]}]};
+  const demoLiked = [{id: "demoL1", name: "Beste Nederlandse series", count: 4, by: "seriefan", items: ["De Wachters", "Het Veerhuis", "Late Gasten", "Noordlicht"], remote: true},
+    {id: "demoL2", name: "Films voor een regenachtige zondag", count: 3, by: "filmavond", items: ["De Kapitein", "Zeven Dagen", "Rode Dageraad"], remote: true}];
+  const demoShared = [{id: "demoS1", name: "Samen kijken", count: 3, by: "Emma", items: ["Zoutmeer", "Glasbloem", "Pier 9"], remote: true}];
+  const demoLibrary = ["De Kapitein", "Zeven Dagen", "Rode Dageraad", "Stille Haven", "Zoutmeer", "Glasbloem"];
   const byTitle = t => demoCatalog.find(x => x.title === t);
-  const demoContinue = () => [
-    {show: D.wachters, season: 2, number: 5, title: "Het signaal", pct: 62, minutes: 28, completed: 13, aired: 20, runtime: 55, playback: true, lastAt: new Date().toISOString()},
-    {show: D.glasbloem, season: 2, number: 2, title: "Spiegel", pct: 38, minutes: 0, completed: 8, aired: 18, runtime: 45, playback: false, lastAt: new Date(Date.now() - 86400000).toISOString()},
-    {show: D.haven, season: 1, number: 4, title: "Het eiland", pct: 71, minutes: 0, completed: 5, aired: 7, runtime: 50, playback: false, lastAt: new Date(Date.now() - 3 * 86400000).toISOString()}
-  ];
+  const demoContinue = () => {
+    const ago = d => new Date(Date.now() - d * 86400000).toISOString();
+    const mkc = (show, season, number, title, o) => {
+      const leftEps = o.aired - o.completed, runtime = o.runtime;
+      return {show, season, number, title, pct: o.pct, minutes: o.minutes || 0, completed: o.completed, aired: o.aired, runtime, playback: Boolean(o.minutes),
+        leftEps, leftMin: leftEps * runtime - (o.minutes ? Math.round(runtime * o.pct / 100) : 0), badge: o.badge || null, lastAt: ago(o.d)};
+    };
+    return [
+      mkc(D.wachters, 2, 5, "Het signaal", {pct: 62, minutes: 28, completed: 13, aired: 20, runtime: 55, d: 0, badge: null}),
+      mkc(D.haven, 1, 7, "Het eiland", {pct: 86, completed: 6, aired: 7, runtime: 50, d: 1, badge: "newFinale"}),
+      mkc(D.glasbloem, 2, 2, "Spiegel", {pct: 38, completed: 8, aired: 18, runtime: 45, d: 2, badge: "new"}),
+      mkc(D.zoutmeer, 3, 8, "Eb", {pct: 70, completed: 28, aired: 29, runtime: 52, d: 3, badge: null}),
+      mkc(D.veerhuis, 2, 1, "Terug", {pct: 40, completed: 8, aired: 20, runtime: 44, d: 4, badge: "new"})
+    ];
+  };
+  const demoMovieContinue = () => [{show: D.kapitein, movie: true, season: 0, number: 0, title: "", pct: 41, minutes: 66, runtime: 112, playback: true, leftEps: 1, leftMin: 66, badge: null, lastAt: new Date(Date.now() - 1.5 * 86400000).toISOString()}];
 
   function create(deps) {
     const engine = deps.engine;
@@ -70,10 +90,12 @@
 
     // ---- gezien-status ----
     function isSeen(en) {
+      if (en.movie) return movieSeen(en.show);
       if (en.show.demo) return demoState.seen.has(seenKey(en));
       return engine.isEpisodeWatched(en.show.ids, en.season, en.number);
     }
     function toggleSeen(en, on = !isSeen(en)) {
+      if (en.movie) return toggleMovieSeen(en.show, on);
       if (en.show.demo || mode() === "demo") { on ? demoState.seen.add(seenKey(en)) : demoState.seen.delete(seenKey(en)); return on; }
       engine.markWatched("shows", en.show.ids, on, new Date(), {season: en.season, number: en.number});
       return on;
@@ -100,10 +122,11 @@
       const p = await api("/shows/" + show.ids.trakt + "/progress/watched?hidden=false&specials=false");
       return p;
     }
+    /** Series die je aan het kijken bent, met de volgende aflevering, resterende afleveringen/tijd en een badge. */
     async function continueList() {
       if (mode() !== "live") return mode() === "demo" ? demoContinue() : [];
       const [watched, playback] = await Promise.all([api("/sync/watched/shows?extended=noseasons"), api("/sync/playback/episodes?limit=20").catch(() => [])]);
-      const rows = (watched || []).filter(r => r.show?.ids?.trakt).sort((a, b) => Date.parse(b.last_watched_at) - Date.parse(a.last_watched_at)).slice(0, 8);
+      const rows = (watched || []).filter(r => r.show?.ids?.trakt).sort((a, b) => Date.parse(b.last_watched_at) - Date.parse(a.last_watched_at)).slice(0, 12);
       const out = await Promise.all(rows.map(async row => {
         try {
           const p = await progressOf(row.show);
@@ -112,18 +135,71 @@
           const n = p.next_episode;
           const pb = (playback || []).find(x => x.show?.ids?.trakt === row.show.ids.trakt && x.episode?.season === n.season && x.episode?.number === n.number);
           const runtime = pb?.episode?.runtime || n.runtime || show.runtime || 0;
+          const leftEps = Math.max(1, (p.aired || 0) - (p.completed || 0));
+          const season = (p.seasons || []).find(x => x.number === n.season);
+          const badge = L.episodeBadge({type: n.episode_type, firstAired: n.first_aired, number: n.number, seasonAired: season?.aired, ended: /ended|canceled/.test(row.show.status || "")});
           return {show, season: n.season, number: n.number, title: n.title || "", epIds: n.ids || {}, completed: p.completed, aired: p.aired, runtime,
             pct: pb ? Math.round(pb.progress) : L.pct(p.completed, p.aired), playback: Boolean(pb), minutes: pb ? L.minutesLeft(runtime, pb.progress) : 0,
-            lastAt: row.last_watched_at};
+            leftEps, leftMin: Math.max(0, leftEps * runtime - (pb ? Math.round(runtime * pb.progress / 100) : 0)), badge, lastAt: row.last_watched_at};
         } catch { return null; }
       }));
       return out.filter(Boolean);
+    }
+    /** Films waarvan je het afspelen hebt onderbroken. */
+    async function continueMovies() {
+      if (mode() !== "live") return mode() === "demo" ? demoMovieContinue() : [];
+      const rows = await api("/sync/playback/movies?limit=12").catch(() => []);
+      return (rows || []).filter(r => r.movie?.ids?.trakt).map(r => {
+        const movie = L.media(r.movie, "movie"), runtime = movie.runtime || 0, left = L.minutesLeft(runtime, r.progress || 0);
+        return {show: movie, movie: true, season: 0, number: 0, title: "", runtime, pct: Math.round(r.progress || 0), playback: true, minutes: left, leftEps: 1, leftMin: left, badge: null, lastAt: r.paused_at};
+      });
+    }
+    /** Series (nog niet begonnen) en films uit je kijklijst om mee te beginnen. */
+    async function startList() {
+      const wl = await watchlist();
+      const week = 30 * 86400000;
+      return wl.filter(i => i.kind === "movie" ? !movieSeen(i) : !(i.demo ? demoContinue().some(c => c.show.title === i.title) : engine.isWatched("shows", i.ids)))
+        .map(i => ({show: i, movie: i.kind === "movie", season: 1, number: 1, title: "", runtime: i.runtime || 0,
+          badge: i.firstAired && Date.now() - Date.parse(i.firstAired) < week && Date.parse(i.firstAired) <= Date.now() ? "new" : null}));
     }
     async function calendar(start, days = 7) {
       if (mode() === "demo") return demoCalendar(start, days);
       if (mode() !== "live") return [];
       const rows = await api("/calendars/my/shows/" + L.ymd(start) + "/" + days + "?extended=full");
       return (rows || []).map(L.fromCalendar).filter(Boolean);
+    }
+    const atNoon = iso => { const [y, m, d] = String(iso).slice(0, 10).split("-").map(Number); return new Date(y, m - 1, d, 12).toISOString(); };
+    function demoMovieCalendar(start, days) {
+      const s0 = Date.parse(L.ymd(start) + "T00:00:00"), s1 = s0 + days * 86400000, today = new Date(); today.setHours(0, 0, 0, 0);
+      return [[1, D.nachtrit], [3, D.kapitein], [9, D.zeven], [16, D.dageraad], [-3, D.pier], [24, D.nachtrit]]
+        .map(([off, movie]) => ({show: movie, movie: true, season: 0, number: 0, title: "", at: atNoon(L.ymd(L.addDays(today, off))), allDay: true, runtime: movie.runtime}))
+        .filter(x => { const t = Date.parse(x.at); return t >= s0 && t < s1; });
+    }
+    /** Agenda met afleveringen en films (de Trakt-kalender kent hooguit 33 dagen per verzoek). */
+    async function calendarAll(start, days = 7) {
+      if (mode() === "demo") return [...demoCalendar(start, days), ...demoMovieCalendar(start, days)].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+      if (mode() !== "live") return [];
+      const parts = [];
+      for (let off = 0; off < days; off += 33) {
+        const from = L.ymd(L.addDays(start, off)), n = Math.min(33, days - off);
+        parts.push(api("/calendars/my/shows/" + from + "/" + n + "?extended=full").then(r => (r || []).map(L.fromCalendar).filter(Boolean)).catch(() => []));
+        parts.push(api("/calendars/my/movies/" + from + "/" + n + "?extended=full").then(r => (r || []).filter(x => x.movie && x.released).map(x => {
+          const movie = L.media(x.movie, "movie"); return {show: movie, movie: true, season: 0, number: 0, title: "", at: atNoon(x.released), allDay: true, runtime: movie.runtime};
+        })).catch(() => []));
+      }
+      return (await Promise.all(parts)).flat().sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+    }
+    /** Aanbevolen titels (live: persoonlijke aanbevelingen, anders trending). */
+    async function recommended(media = "all") {
+      if (mode() === "demo") return L.byMedia([D.vuurtoren, D.nachtrit, D.wintertuin, D.dageraad, D.pier, D.oostenwind, D.late], media);
+      const want = kind => kind === "movie" ? media !== "show" : media !== "movie";
+      const get = async kind => {
+        if (!want(kind)) return [];
+        const base = kind === "movie" ? "/movies" : "/shows";
+        try { return unwrap(await (mode() === "live" ? api(base.replace("/", "/recommendations/") + "?limit=20&extended=full&ignore_collected=true") : pub(base + "/trending?extended=full&limit=20")), kind); } catch { return []; }
+      };
+      const [a, b] = await Promise.all([get("show"), get("movie")]);
+      return L.unique(L.interleave(a, b));
     }
 
     // ---- Ontdekken ----
@@ -140,6 +216,33 @@
       return unwrap(await pub(path + "?extended=full&limit=30"), seg === "movies" ? "movie" : "show");
     }
 
+    /** Eén sectie van Ontdekken (trending, releases, anticipated, popular) voor series, films of beide. */
+    async function section(id, media = "all") {
+      if (mode() === "demo") {
+        const cat = demoCatalog, shows = cat.filter(x => x.kind === "show"), movies = cat.filter(x => x.kind === "movie");
+        const order = {trending: x => x, releases: x => [...x].reverse(), anticipated: x => [...x].sort((a, b) => b.year - a.year), popular: x => [...x].sort((a, b) => a.year - b.year)}[id] || (x => x);
+        return L.byMedia(media === "all" ? L.interleave(order(shows), order(movies)) : order(media === "show" ? shows : movies), media);
+      }
+      if (mode() === "live" || mode() === "public") {
+        const want = kind => kind === "movie" ? media !== "show" : media !== "movie";
+        const day = n => L.ymd(L.addDays(new Date(), n));
+        const get = async kind => {
+          if (!want(kind)) return [];
+          const base = kind === "movie" ? "/movies/" : "/shows/";
+          try {
+            if (id === "releases") {
+              if (kind === "movie") return unwrap(await pub("/calendars/all/dvd/" + day(-30) + "/30?extended=full"), "movie").reverse();
+              return L.unique(unwrap(await pub("/calendars/all/shows/new/" + day(-7) + "/8?extended=full"), "show"));
+            }
+            return unwrap(await pub(base + id + "?extended=full&limit=30"), kind);
+          } catch { return []; }
+        };
+        const [a, b] = await Promise.all([get("show"), get("movie")]);
+        return media === "all" ? L.unique(L.interleave(a, b)) : media === "show" ? a : b;
+      }
+      return [];
+    }
+
     // ---- Lijsten ----
     async function watchlist() {
       if (mode() === "demo") return [...demoState.watchlist].map(byTitle).filter(Boolean);
@@ -154,13 +257,13 @@
       if (!progressCache.has(k)) progressCache.set(k, progressOf(item).then(p => ({pct: L.pct(p.completed, p.aired), completed: p.completed, aired: p.aired})).catch(() => { progressCache.delete(k); return null; }));
       return progressCache.get(k);
     }
-    async function history() {
+    async function history(limit = 40) {
       if (mode() === "demo") {
-        return [[D.wachters, 2, 4, "Onder druk", 0], [D.zoutmeer, 3, 7, "Eb", 1], [D.kapitein, 0, 0, "", 2], [D.veerhuis, 2, 3, "Afscheid", 3], [D.zoutmeer, 3, 6, "Dijk", 4]]
+        return [[D.wachters, 2, 4, "Onder druk", 0], [D.zoutmeer, 3, 7, "Eb", 1], [D.kapitein, 0, 0, "", 2], [D.veerhuis, 2, 3, "Afscheid", 4], [D.zoutmeer, 3, 6, "Dijk", 5], [D.late, 1, 4, "Gasten", 6]]
           .map(([show, season, number, title, d]) => ({item: show, season, number, title, watchedAt: new Date(Date.now() - d * 86400000 - 3600000).toISOString()}));
       }
       if (mode() !== "live") return [];
-      const rows = await api("/sync/history?limit=40");
+      const rows = await api("/sync/history?limit=" + limit);
       return (rows || []).map(r => r.episode ? {item: L.media(r.show, "show"), season: r.episode.season, number: r.episode.number, title: r.episode.title || "", watchedAt: r.watched_at} :
         r.movie ? {item: L.media(r.movie, "movie"), season: 0, number: 0, title: "", watchedAt: r.watched_at} : null).filter(Boolean);
     }
@@ -180,9 +283,45 @@
       if (mode() !== "live") return [];
       return ((await api("/users/me/lists")) || []).map(l => ({id: l.ids?.trakt || l.ids?.slug, name: l.name, count: l.item_count || 0}));
     }
-    async function listItems(id) {
-      if (String(id).startsWith("demo")) return (demoState.lists.find(l => l.id === id)?.items || []).map(byTitle).filter(Boolean);
+    async function listItems(list) {
+      const id = typeof list === "object" ? list.id : list;
+      if (typeof list === "object" && list.remote && !String(id).startsWith("demo")) return unwrap(await pub("/lists/" + encodeURIComponent(id) + "/items/movie,show?extended=full"));
+      if (String(id).startsWith("demo")) {
+        const src = [...demoState.lists, ...demoLiked, ...demoShared].find(l => l.id === id);
+        return (src?.items || []).map(byTitle).filter(Boolean);
+      }
       return unwrap(await api("/users/me/lists/" + encodeURIComponent(id) + "/items/movie,show?extended=full"));
+    }
+    const remoteLists = rows => (rows || []).map(r => r.list || r).filter(l => l?.ids).map(l => ({id: l.ids.trakt || l.ids.slug, name: l.name, count: l.item_count || 0, by: l.user?.username || l.user?.name || "", remote: true}));
+    /** Lijsten van anderen die je leuk vindt. */
+    async function likedLists() {
+      if (mode() === "demo") return demoLiked.map(l => ({...l, demo: true}));
+      if (mode() !== "live") return [];
+      return remoteLists(await api("/users/likes/lists?limit=40"));
+    }
+    /** Lijsten waaraan je meewerkt of die met je zijn gedeeld. */
+    async function sharedLists() {
+      if (mode() === "demo") return demoShared.map(l => ({...l, demo: true}));
+      if (mode() !== "live") return [];
+      try { return remoteLists(await api("/users/me/lists/collaborations")); } catch { return []; }
+    }
+    /** Bibliotheek: wat je in je verzameling hebt (films en series). */
+    async function library() {
+      if (mode() === "demo") return demoLibrary.map(byTitle).filter(Boolean);
+      if (mode() !== "live") return [];
+      const [m, sh] = await Promise.all([api("/sync/collection/movies?extended=full").catch(() => []), api("/sync/collection/shows?extended=full").catch(() => [])]);
+      return L.unique([...unwrap(sh, "show"), ...unwrap(m, "movie")]);
+    }
+    /** Slimme lijsten: samengesteld uit je eigen gegevens (voortgang, kijklijst, beoordelingen). */
+    async function smartLists() {
+      const [cont, wl, rated] = await Promise.all([continueList(), watchlist(), ratings()]);
+      const started = new Set(cont.map(c => c.show.title));
+      return [
+        {id: "almost", items: cont.filter(c => c.completed > 0 && c.pct >= 70 || c.leftEps <= 1).map(c => c.show)},
+        {id: "fresh", items: wl.filter(i => i.kind === "show" && !started.has(i.title) && !(i.demo ? false : engine.isWatched("shows", i.ids)))},
+        {id: "movies", items: wl.filter(i => i.kind === "movie")},
+        {id: "top", items: rated.filter(r => r.rating >= 8).sort((a, b) => b.rating - a.rating).map(r => r.item)}
+      ];
     }
     async function createList(name) {
       if (mode() === "demo") { const l = {id: "demo" + (demoState.lists.length + 1), name, items: []}; demoState.lists.push(l); return {id: l.id, name, count: 0, demo: true}; }
@@ -214,6 +353,7 @@
     }
 
     return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, calendar, discover,
+      continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
       watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, clearProgress: () => progressCache.clear()};
   }
   const api = {create, demoCalendar, demoCatalog};

@@ -40,7 +40,8 @@
     if (!raw) return null;
     return {kind: kind || (raw.seasons || raw.network || raw.aired_episodes != null ? "show" : "movie"), title: raw.title || "", year: raw.year || 0,
       ids: raw.ids || {}, network: raw.network || "", country: raw.country || "", runtime: raw.runtime || 0,
-      overview: raw.overview || "", rating: raw.rating || 0, genres: raw.genres || [], status: raw.status || "", tagline: raw.tagline || ""};
+      overview: raw.overview || "", rating: raw.rating || 0, genres: raw.genres || [], status: raw.status || "", tagline: raw.tagline || "",
+      firstAired: raw.first_aired || raw.released || ""};
   }
   /** Rij uit Trakt (met {show}, {movie}, of een kale show/film) naar een item. */
   function fromRow(row, hint) {
@@ -104,7 +105,56 @@
     return r + " " + units.m;
   }
 
+  // ---- Trakt-achtige indeling: dagen, reeks, badges, mediafilter ----
+  const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  /** Aantal kalenderdagen van `today` tot `date` (0 = vandaag, 1 = morgen, negatief = verleden). */
+  const dayOffset = (date, today = new Date()) => Math.round((dayStart(new Date(date)) - dayStart(today)) / 86400000);
+  /** Maandraster: altijd zes weken van maandag tot zondag, met de dagen van de maand eromheen. */
+  function monthGrid(anchor) {
+    const first = new Date(anchor.getFullYear(), anchor.getMonth(), 1), start = startOfWeek(first);
+    return Array.from({length: 42}, (_, i) => addDays(start, i));
+  }
+  /**
+   * Kijkreeks: opeenvolgende dagen met minstens één kijkmoment. Heeft vandaag er nog geen, dan telt de reeks door vanaf gisteren.
+   * Geeft {count, week} met `week`: de laatste zeven dagen, eindigend vandaag, als {date, watched, today}.
+   */
+  function streak(dates, today = new Date()) {
+    const days = new Set((dates || []).map(x => ymd(new Date(x))));
+    let cursor = dayStart(today), count = 0;
+    if (!days.has(ymd(cursor))) cursor = addDays(cursor, -1);
+    while (days.has(ymd(cursor))) { count++; cursor = addDays(cursor, -1); }
+    const week = weekDays(addDays(dayStart(today), -6)).map(d => ({date: ymd(d), watched: days.has(ymd(d)), today: ymd(d) === ymd(today)}));
+    return {count, week};
+  }
+  /** Runtime als "46 m" of "1 u, 50 m" (Trakt-stijl). */
+  function runtimeText(minutes, units) {
+    const m = Math.max(0, Math.round(minutes || 0)), h = Math.floor(m / 60), r = m % 60;
+    if (!h) return r + " " + units.m;
+    return h + " " + units.h + (r ? ", " + r + " " + units.m : "");
+  }
+  /** Badge bij een aflevering: newFinale, finale, premiere of new (laatste zeven dagen); anders null. */
+  function episodeBadge(ep, now = new Date()) {
+    const type = String(ep?.type || ""), recent = ep?.firstAired ? (now - Date.parse(ep.firstAired)) < 7 * 86400000 && Date.parse(ep.firstAired) <= now.getTime() + 86400000 : false;
+    const finale = /finale/.test(type) && !/mid/.test(type) || (ep?.seasonAired > 1 && ep.number === ep.seasonAired && ep.ended === true);
+    const premiere = /premiere/.test(type) || ep?.number === 1;
+    if (finale && recent) return "newFinale";
+    if (finale) return "finale";
+    if (premiere && recent) return "premiere";
+    if (recent) return "new";
+    return null;
+  }
+  /** Houdt alleen series (`show`) of films (`movie`) over; "all" laat alles door. Items hebben `kind` of `show.kind`. */
+  const byMedia = (items, media, kindOf = x => x.kind || x.show?.kind) => media === "show" || media === "movie" ? (items || []).filter(x => kindOf(x) === media) : items || [];
+  /** Wisselt twee lijsten af (a1, b1, a2, b2, …); wat overblijft komt achteraan. */
+  function interleave(a, b) {
+    const out = []; const n = Math.max(a.length, b.length);
+    for (let i = 0; i < n; i++) { if (i < a.length) out.push(a[i]); if (i < b.length) out.push(b[i]); }
+    return out;
+  }
+  const unique = (items, key = x => x.kind + ":" + (x.ids?.trakt || x.ids?.demo || x.title)) => { const seen = new Set(); return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
+
   const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar,
-    pkce, authorizeURL, parseOAuthReturn, verifyPin, duration, randomToken};
+    pkce, authorizeURL, parseOAuthReturn, verifyPin, duration, randomToken,
+    dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

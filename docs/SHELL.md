@@ -21,6 +21,10 @@ Dit document beschrijft wat de web doet en verwacht; de schil-kant staat in READ
 Hash-routes: `#vandaag`, `#agenda`, `#ontdekken`, `#lijsten`, `#instellingen` (de schil tekent Instellingen zelf; de web heeft de pagina
 alleen voor gebruik in de browser).
 
+- Aanvulling (build 9): een route mag een subroute hebben (`#vandaag/kalender`, `#ontdekken/trending`, `#lijsten/gedeeld`, `#lijsten/geschiedenis`, ...). Een kale tab-route
+  blijft werken en is het enige wat de schil hoeft te kennen; `{type:"tab", id}` meldt alleen de tab. In de schil bestaat er in de web **geen** eigen onder-, zij- of
+  profielbalk: die elementen worden dan niet eens in de pagina gezet. Wel tekent de web bovenaan zijn eigen bediening (Media | Series | Films, filterknop), met rechts de
+  hierboven genoemde plek voor de profielknop van de schil.
 - Schil → web: `location.hash = "#agenda"` (of `BingrTrack.setTab("agenda")`).
 - Web → schil, bij elke tabwissel en bij de eerste weergave: `{type:"tab", id}`.
 

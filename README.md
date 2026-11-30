@@ -35,7 +35,11 @@ De repo is openbaar, dus bouwresultaten staan nooit onversleuteld op GitHub. De 
 
 ## Webapp (track.bingr.online)
 
-`web/` is de app zelf: vijf tabs (Vandaag, Agenda, Ontdekken, Lijsten, Instellingen), NL en EN, onderbalk onder 900 px en een zijbalk erboven.
+`web/` is de app zelf: vijf tabs (Vandaag, Agenda, Ontdekken, Lijsten, Instellingen), NL en EN, onderbalk onder 900 px en een zijbalk erboven. Indeling en bediening volgen het Trakt-model
+(eigen Bingr-uitwerking, geen Trakt-code of -assets): bovenaan Media | Series | Films (filtert de hele pagina) en een filterknop; Vandaag heeft inklapbare secties met rijen
+(Verder kijken, Beginnen met kijken, kijkreeks, Kalender, Aanbevolen); Agenda is een week- of maandkalender met afleveringen en films; Ontdekken heeft Trending, Uitgaven, Verwacht,
+Populair en zoeken (⌘K of `/`); Lijsten heeft Kijklijst, Slimme lijsten, Mijn lijsten, Vind ik leuk, Gedeeld, Geschiedenis, Bibliotheek, Beoordelingen en Statistieken. Routes:
+`#tab` of `#tab/subroute`. Op desktop (≥ 900 px, niet in de schil) staat links een vaste zijbalk met groepen en subitems; per kaart verschijnt bij hover een ⋮-menu.
 De iOS- en Android-apps zijn schillen die `https://track.bingr.online/?shell=ios|android` laden: zie `docs/SHELL.md`.
 Zonder Trakt-client-ID of koppeling toont Track voorbeeldgegevens en een koppelinstructie.
 
