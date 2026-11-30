@@ -32,8 +32,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import nl.lrvdlinden.bingrtrack.R
 
-/** Portfoliosite van de ontwikkelaar. */
-const val DEV_APPS_URL = "https://lrvdlinden.app"
+/** Waar de kaart naartoe linkt: de App Store, nooit de eigen website van de ontwikkelaar (geen domein in de app). */
+const val DEV_APPS_URL = "https://apps.apple.com/nl/app/bingr/id6821401598"
 
 private val CardBg = Color(0xFF161B27)
 private val CardBorder = Color(0xFF262D3D)
@@ -57,7 +57,7 @@ fun MoreAppsCard(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             .clickable(onClick = onOpen)
             .clearAndSetSemantics {
                 role = Role.Button
-                contentDescription = "$title, $subtitle, lrvdlinden.app"
+                contentDescription = "$title, $subtitle"
             }
             .padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,

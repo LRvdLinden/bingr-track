@@ -36,6 +36,8 @@ struct SettingsView: View {
                     } header: { Text("Ontdekken") }
 
                     Section {
+                        linkRow("Privacyverklaring", "https://bingr.online/privacy.html")
+                        linkRow("Wat is nieuw", "https://bingr.online/changelog/")
                         Link(destination: URL(string: "https://support.bingr.online")!) {
                             HStack {
                                 Text("Support").foregroundStyle(.white)
@@ -43,14 +45,10 @@ struct SettingsView: View {
                                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(muted)
                             }
                         }
-                        HStack {
-                            Text("Versie").foregroundStyle(.white)
-                            Spacer()
-                            Text(verbatim: Self.versionText).foregroundStyle(muted)
-                        }
-                        .accessibilityElement(children: .combine)
                     }
                     .listRowBackground(surface)
+
+                    Section { AppInfoFooter().listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 }
                 .listStyle(.insetGrouped)
                 .scrollContentBackground(.hidden)
@@ -78,6 +76,16 @@ struct SettingsView: View {
         .padding(.horizontal, 20)
         .padding(.top, 6)
         .padding(.bottom, 4)
+    }
+
+    private func linkRow(_ title: LocalizedStringKey, _ url: String) -> some View {
+        Link(destination: URL(string: url)!) {
+            HStack {
+                Text(title).foregroundStyle(.white)
+                Spacer()
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(muted)
+            }
+        }
     }
 
     private func row(_ title: LocalizedStringKey, value: LocalizedStringKey) -> some View {
@@ -164,12 +172,6 @@ struct SettingsView: View {
         return f.localizedString(for: date, relativeTo: Date())
     }
 
-    static var versionText: String {
-        let info = Bundle.main.infoDictionary
-        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(version) (\(build))"
-    }
 }
 
 /// Account: de Bingr-account waarmee Track de profielen leest, het actieve profiel en uitloggen.

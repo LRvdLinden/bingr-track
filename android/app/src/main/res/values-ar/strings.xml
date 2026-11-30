@@ -20,6 +20,8 @@
     <string name="row_sync">المزامنة</string>
     <string name="row_support">الدعم</string>
     <string name="row_version">الإصدار</string>
+    <string name="row_privacy">سياسة الخصوصية</string>
+    <string name="row_whats_new">الجديد</string>
     <string name="row_profile">الملف الشخصي</string>
     <string name="status_connected">متصل</string>
     <string name="status_signed_out">لم يتم تسجيل الدخول</string>

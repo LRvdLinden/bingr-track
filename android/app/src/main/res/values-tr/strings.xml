@@ -20,6 +20,8 @@
     <string name="row_sync">Senkronizasyon</string>
     <string name="row_support">Destek</string>
     <string name="row_version">Sürüm</string>
+    <string name="row_privacy">Gizlilik politikası</string>
+    <string name="row_whats_new">Yenilikler</string>
     <string name="row_profile">Profil</string>
     <string name="status_connected">Bağlı</string>
     <string name="status_signed_out">Giriş yapılmadı</string>

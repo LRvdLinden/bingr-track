@@ -21,6 +21,8 @@
     <string name="row_sync">Sync</string>
     <string name="row_support">Support</string>
     <string name="row_version">Version</string>
+    <string name="row_privacy">Privacy policy</string>
+    <string name="row_whats_new">What’s new</string>
     <string name="row_profile">Profile</string>
     <string name="status_connected">Connected</string>
     <string name="status_signed_out">Not signed in</string>
