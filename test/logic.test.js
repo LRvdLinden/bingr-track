@@ -31,24 +31,6 @@ test("kalenderrij van Trakt wordt een agenda-item", () => {
   assert.equal(L.fromCalendar({show: {title: "x"}}), null);
 });
 
-test("PKCE: challenge is de S256 van de verifier", async () => {
-  const p = await L.pkce();
-  assert.equal(p.challenge, crypto.createHash("sha256").update(p.verifier).digest("base64url"));
-  assert.ok(p.verifier.length >= 43 && p.state.length >= 16);
-  const url = new URL(L.authorizeURL("cid", "https://track.bingr.online/", p));
-  assert.equal(url.origin + url.pathname, "https://auth.trakt.tv/oauth/authorize");
-  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
-  assert.equal(url.searchParams.get("redirect_uri"), "https://track.bingr.online/");
-});
-
-test("OAuth-terugkeer: browser en schil", () => {
-  assert.deepEqual(L.parseOAuthReturn("https://track.bingr.online/?code=abc&state=xyz", "https://track.bingr.online/"), {code: "abc", state: "xyz", error: null});
-  assert.deepEqual(L.parseOAuthReturn("bingrtrack://oauth/trakt?code=abc&state=xyz", "bingrtrack://oauth/trakt"), {code: "abc", state: "xyz", error: null});
-  assert.equal(L.parseOAuthReturn("https://evil.example/?code=abc&state=xyz", "https://track.bingr.online/"), null);
-  assert.equal(L.parseOAuthReturn("https://track.bingr.online/?foo=1", "https://track.bingr.online/"), null);
-  assert.equal(L.parseOAuthReturn("https://track.bingr.online/?error=access_denied&state=s", "https://track.bingr.online/").error, "access_denied");
-});
-
 test("Bingr-pincode (pbkdf2-sha256)", async () => {
   const salt = crypto.randomBytes(16), iter = 10000;
   const hash = {alg: "pbkdf2-sha256", iter, salt: salt.toString("base64"), hash: crypto.pbkdf2Sync("2468", salt, iter, 32, "sha256").toString("base64")};
@@ -213,5 +195,12 @@ test("Bingr-rood: exact #E50914 (licht #ff2a35 en #ff5a63), geen oude rood-tinte
   for (const f of ["track.css", "app.js", "logic.js", "data.js", "index.html", "manifest.webmanifest"]) {
     const txt = fs.readFileSync(path.join(__dirname, "../web", f), "utf8");
     assert.ok(!/ff454f|ff6a72|ff8a91|ff9aa0|c4232d|255, ?69, ?79|255, ?106, ?114/i.test(txt), "oud rood in " + f);
+  }
+});
+
+test("Geen eigen Trakt-koppelflow meer in Track (koppelen en ontkoppelen alleen in Bingr)", () => {
+  for (const f of ["app.js", "trakt-core.js", "logic.js", "data.js", "bingr.js"]) {
+    const txt = fs.readFileSync(path.join(__dirname, "../web", f), "utf8");
+    assert.ok(!/oauth\/authorize|oauth\/device|oauth\/revoke|code_verifier|pkce|bingrTrackOAuth|track\.oauth|startOAuth|startDevice|completeOAuth|linkAction|"linkTrakt"|"unlink"/i.test(txt), "koppelflow gevonden in " + f);
   }
 });

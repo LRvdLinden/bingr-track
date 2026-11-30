@@ -1,7 +1,7 @@
 "use strict";
 /*
  * Pure hulpfuncties van Bingr Track (geen DOM, geen netwerk): datums, weekindeling, groeperen, voortgang,
- * PKCE, pincontrole en het normaliseren van Trakt-rijen. Draait in de browser (window.TrackLogic) en in Node (tests).
+ * pincontrole en het normaliseren van Trakt-rijen. Draait in de browser (window.TrackLogic) en in Node (tests).
  */
 (function (root) {
   const pad = n => String(n).padStart(2, "0");
@@ -138,30 +138,6 @@
       epIds: row.episode.ids || {}, runtime: row.episode.runtime || show.runtime || 0};
   }
 
-  // ---- PKCE en OAuth ----
-  const b64url = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  const randomToken = (n = 32) => { const a = new Uint8Array(n); (root.crypto || require("node:crypto").webcrypto).getRandomValues(a); return b64url(a); };
-  async function pkce() {
-    const c = root.crypto || require("node:crypto").webcrypto;
-    const verifier = randomToken(48), state = randomToken(16);
-    const digest = new Uint8Array(await c.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
-    return {verifier, state, challenge: b64url(digest)};
-  }
-  function authorizeURL(clientID, redirect, p) {
-    return "https://auth.trakt.tv/oauth/authorize?" + new URLSearchParams({response_type: "code", client_id: clientID, redirect_uri: redirect,
-      code_challenge: p.challenge, code_challenge_method: "S256", state: p.state});
-  }
-  /** Leest code/state/error uit een terugkeer-URL. `redirect` is de verwachte redirect-URI (zonder query). */
-  function parseOAuthReturn(raw, redirect) {
-    let u; try { u = new URL(raw); } catch { return null; }
-    const base = u.origin === "null" ? u.protocol + "//" + u.host + u.pathname : u.origin + u.pathname;
-    const want = redirect.replace(/\/$/, "");
-    if (base.replace(/\/$/, "") !== want) return null;
-    const code = u.searchParams.get("code"), state = u.searchParams.get("state"), error = u.searchParams.get("error");
-    if (!state || (!code && !error)) return null;
-    return {code, state, error};
-  }
-
   /** Bingr-pincode controleren (pbkdf2-sha256, zelfde als de Bingr-apps). */
   async function verifyPin(pin, hash) {
     const c = root.crypto || require("node:crypto").webcrypto;
@@ -234,7 +210,7 @@
   const unique = (items, key = x => x.kind + ":" + (x.ids?.trakt || x.ids?.demo || x.title)) => { const seen = new Set(); return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
   const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle,
-    pkce, authorizeURL, parseOAuthReturn, verifyPin, duration, randomToken,
+    verifyPin, duration,
     dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackLogic = api;
 })(typeof window !== "undefined" ? window : globalThis);

@@ -4,7 +4,12 @@
  * Geen DOM, geen netwerk of opslag van zichzelf: alles komt binnen via `deps`, zodat het in Node te testen is.
  *
  * Regels (uit het Bingr-onderzoek naar Trakt):
- * - OAuth (authorize, token, refresh, revoke, device) loopt via https://auth.trakt.tv, al het andere via https://api.trakt.tv.
+ * - Track koppelt Trakt NIET zelf: de koppeling staat in het Bingr-account (Mijn Bingr, Trakt) en wordt gedeeld (`deps.loadSharedTokens`,
+ *   `deps.saveSharedTokens`). Het verversen (https://auth.trakt.tv/oauth/token) mag wel, want Bingr en Track gebruiken hetzelfde tokenpaar.
+ * - Verversen: eerst kijken of het Bingr-account al een nieuwer token heeft; na een geslaagde verversing het nieuwe tokenpaar direct
+ *   terugzetten in het Bingr-account (opnieuw proberen als dat mislukt); bij `invalid_grant` het account opnieuw lezen en een nieuwer
+ *   token overnemen, anders "Koppel Trakt opnieuw in Bingr". Nooit een token intrekken (het is van Bingr ook).
+ * - Al het andere gaat via https://api.trakt.tv.
  * - Een token wordt pas ververst als het minder dan ~1 uur geldig is, of na een 401; altijd één verversing tegelijk.
  * - Refresh-tokens werken één keer: bij elke verversing worden BEIDE tokens vervangen en bewaard vóór ze gebruikt worden.
  * - `invalid_grant` bij verversen = "Opnieuw koppelen" (errorKey "relink"); de teksten staan in de web (alle talen).
@@ -37,7 +42,7 @@
     let refreshing = null, flushing = null, pulling = null;
     let flushTimer = null, interval = null, kick = null;
     let lastSync = 0, lastError = "", lastActivities = null;
-    let episodesLoaded = false;
+    let episodesLoaded = false, shareDirty = false;
     let pausedUntil = 0, rateUntil = 0, lastWrite = 0;
     let writeChain = Promise.resolve();
     const watched = {movies: new Set(), episodes: new Set(), shows: new Set()};
@@ -93,40 +98,71 @@
       await persistSession();
       emit();
     }
-    /** Trekt het token in bij Trakt (best effort; een mislukking houdt het ontkoppelen niet tegen). */
-    async function revoke() {
-      const creds = deps.getClient(), tok = session?.access_token;
-      if (!tok || !creds?.id) return;
-      try { await deps.http(AUTH_BASE + "/oauth/revoke", {token: tok, client_id: creds.id, ...(creds.secret ? {client_secret: creds.secret} : {})}, {}, "POST"); } catch {}
-    }
+    /** Alleen lokaal: het token is ook van Bingr, dus nooit bij Trakt intrekken. */
     async function unlink() {
-      await revoke();
       session = null; needsRelink = false; queue = [];
       if (scope) { try { await store().clear(sKey()); await store().clear(qKey()); } catch {} }
       emit();
     }
     const linked = () => Boolean(session);
 
+    /** Neemt een tokenpaar uit het Bingr-account over als het nieuwer is dan het eigen. */
+    async function adoptNewer() {
+      if (!deps.loadSharedTokens) return false;
+      let shared;
+      try { shared = await deps.loadSharedTokens(); } catch { return false; }
+      if (!shared?.access_token) return false;
+      const mine = session;
+      const newer = !mine || shared.expiresAt > mine.expiresAt || (shared.refresh_token && shared.refresh_token !== mine.refresh_token && shared.expiresAt >= mine.expiresAt);
+      if (!newer) return false;
+      session = {access_token: shared.access_token, refresh_token: shared.refresh_token || "", expiresAt: shared.expiresAt, clientID: mine?.clientID || deps.getClient()?.id || ""};
+      needsRelink = false; if (lastError === "relink") lastError = "";
+      await persistSession(); emit();
+      return true;
+    }
+    /** Zet het tokenpaar terug in het Bingr-account; mislukt dat, dan later opnieuw (het oude refresh-token is verbruikt). */
+    async function shareTokens() {
+      if (!deps.saveSharedTokens || !session) return;
+      try {
+        const kept = await deps.saveSharedTokens({access_token: session.access_token, refresh_token: session.refresh_token, expiresAt: session.expiresAt});
+        shareDirty = false;
+        if (kept?.access_token && kept.expiresAt > session.expiresAt) { session = {...session, access_token: kept.access_token, refresh_token: kept.refresh_token || "", expiresAt: kept.expiresAt}; await persistSession(); emit(); }
+      } catch { shareDirty = true; }
+    }
+    /** Haalt de koppeling uit het Bingr-account: nieuwer token overnemen. Is Trakt in Bingr losgekoppeld, dan stopt Track ook (zonder in te trekken). */
+    async function syncShared() {
+      if (!deps.loadSharedTokens) return;
+      let shared;
+      try { shared = await deps.loadSharedTokens(); } catch { return; }   // storing: niets veranderen
+      if (!shared?.access_token) { if (session) await unlink(); return; }
+      await adoptNewer();
+      if (shareDirty) await shareTokens();
+    }
     function refresh() {
       if (refreshing) return refreshing;
       const creds = deps.getClient();
-      if (!session?.refresh_token || !creds?.id) { return Promise.resolve(false); }   // zonder secret (PKCE) proberen we het zonder client_secret
-      const used = session.refresh_token;
+      if (!session || !creds?.id) { return Promise.resolve(false); }
       refreshing = (async () => {
-        let response;
-        try {
-          response = await deps.http(AUTH_BASE + "/oauth/token", {refresh_token: used, client_id: creds.id,
-            ...(creds.secret ? {client_secret: creds.secret} : {}), redirect_uri: deps.redirectURI || "urn:ietf:wg:oauth:2.0:oob", grant_type: "refresh_token"}, {}, "POST");
-        } catch { return false; }   // netwerk: sessie blijft, later opnieuw
-        if (response.status === 200 && response.data?.access_token) {
-          await setSessionQuiet(response.data, creds.id);
-          return true;
-        }
-        if (response.status === 429) { holdFor(response); return false; }
-        const rejected = response.data?.error === "invalid_grant" || (response.status === 401 && !response.data?.error);
-        if ([400, 401].includes(response.status) && rejected && session?.refresh_token === used) {
-          // refresh-token geweigerd (al gebruikt of ingetrokken): sessie NIET wissen, wel opnieuw koppelen vragen
-          needsRelink = true; lastError = "relink"; emit();
+        if (await adoptNewer() && session.expiresAt - now() >= REFRESH_WINDOW) return true;   // een ander apparaat of Bingr was ons voor
+        for (let round = 0; round < 2; round++) {
+          const used = session.refresh_token;
+          if (!used) { needsRelink = true; lastError = "relink"; emit(); return false; }
+          let response;
+          try {
+            response = await deps.http(AUTH_BASE + "/oauth/token", {refresh_token: used, client_id: creds.id,
+              ...(creds.secret ? {client_secret: creds.secret} : {}), redirect_uri: deps.redirectURI || "urn:ietf:wg:oauth:2.0:oob", grant_type: "refresh_token"}, {}, "POST");
+          } catch { return false; }   // netwerk: sessie blijft, later opnieuw
+          if (response.status === 200 && response.data?.access_token) {
+            await setSessionQuiet(response.data, creds.id);
+            shareDirty = true; await shareTokens();
+            return true;
+          }
+          if (response.status === 429) { holdFor(response); return false; }
+          const rejected = response.data?.error === "invalid_grant" || (response.status === 401 && !response.data?.error);
+          if (![400, 401].includes(response.status) || !rejected) return false;
+          if (await adoptNewer()) { if (session.expiresAt - now() >= REFRESH_WINDOW) return true; continue; }   // Bingr heeft al een nieuwer paar
+          if (session.refresh_token === used) { needsRelink = true; lastError = "relink"; emit(); }   // sessie NIET wissen
+          return false;
         }
         return false;
       })().finally(() => { refreshing = null; });
@@ -393,6 +429,7 @@
     // ---- achtergrond ----
     async function tick() {
       if (!session) return;
+      if (shareDirty) await shareTokens();
       await flush();
       const result = await pull();
       if (result.changed) for (const f of listeners) { try { f({...status(), changed: result.sections}); } catch {} }
@@ -403,7 +440,7 @@
     }
     function stop() { if (interval) timers.clearTimeout(interval); if (flushTimer) timers.clearTimeout(flushTimer); interval = flushTimer = null; }
 
-    return {load, setSession, unlink, linked, token, api, enqueue, flush, pull, tick, start, stop, status, on,
+    return {load, setSession, syncShared, unlink, linked, token, api, enqueue, flush, pull, tick, start, stop, status, on,
       markWatched, setWatchlist, setRating, addToList, isWatched, isEpisodeWatched, isListed, ratingOf,
       get needsRelink() { return needsRelink; }, get queue() { return queue.slice(); }};
   }

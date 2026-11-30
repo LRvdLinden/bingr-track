@@ -28,6 +28,8 @@ with sync_playwright() as p:
     log_hits = lambda: [u for u in log if any(x in u for x in ("trakt.tv", "tmdb.org", "title-meta"))]
     UID = "11111111-2222-3333-4444-555555555555"
     AUTH = {"mode": "ok"}
+    BTRAKT = {"mode": "none"}   # Trakt-koppeling in het Bingr-account: linked | expired | none
+    PUTS = []                      # put_state-aanroepen naar Bingr (sectie, data)
     log = []   # alle verzoeken naar Supabase, Trakt, TMDB en title-meta (voor de poortcontrole)
     SEED = "localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'a@b.c'}})); localStorage.setItem('track.bingr.profile','p1');" % UID
     DEMO = "window.TRACK_TEST_DEMO = true;"
@@ -43,6 +45,10 @@ with sync_playwright() as p:
         elif r.url.endswith("/functions/v1/device-auth"):
             act = body.get("action")
             if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}, {"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}]}
+            elif act == "get_state" and "connections" in (body.get("sections") or []):
+                exp = "2020-01-01T00:00:00Z" if BTRAKT["mode"] == "expired" else "2099-01-01T00:00:00Z"
+                out = {"sections": {"connections": {"data": {"trakt": {"accessToken": "BA", "refreshToken": "BR", "expiresAt": exp, "username": "x"}, "opensubtitles": {"token": "os"}, "updatedAt": "2026-11-01T10:00:00Z"}}}} if BTRAKT["mode"] != "none" else {"sections": {}}
+            elif act == "put_state": PUTS.append((body.get("section"), body.get("data"))); out = {"ok": True, "updatedAt": "2026-11-30T10:00:00Z"}
             elif act == "get_state" and "profile.p1" in (body.get("sections") or []): out = {"sections": {
                 "profile.p1": {"data": {"myList": [{"id": "srv|s9", "at": "2026-11-01T10:00:00Z"}], "watched": [{"id": "w:e:tmdb:101|1-3", "at": "2026-11-02T10:00:00Z"}]}},
                 "catalogmeta": {"data": {"items": {"srv|s9": {"t": "Trendserie", "y": 2024, "k": "series", "tmdb": 105}}}}}}
@@ -94,7 +100,9 @@ with sync_playwright() as p:
     check("Meer apps van de ontwikkelaar" in pg.content() and pg.locator('a.moreapps').get_attribute("href") == "https://lrvdlinden.app", "Meer-apps-kaart naar lrvdlinden.app")
     check("Profiel" not in pg.locator(".tabbar").inner_text(), "geen tab Profiel")
     pg.click('.set-row:has-text("Trakt")'); pg.wait_for_selector(".sheet"); pg.screenshot(path=f"{out}/m-trakt.png")
-    check("client-ID" in pg.locator(".sheet").inner_text(), "Trakt-instructie zonder client-ID")
+    sheet = pg.locator(".sheet").inner_text()
+    check("nog niet gekoppeld" in sheet and "Mijn Bingr" in sheet and "Open Bingr" in sheet and "Trakt koppelen" not in sheet, "Trakt-scherm: melding om in Bingr te koppelen, geen eigen koppelknop")
+    check(pg.locator('.sheet a[href="https://bingr.online/account/"]').count() == 1, "Trakt-scherm: knop Open Bingr naar bingr.online/account")
     pg.keyboard.press("Escape")
     # agenda: dag kiezen en afleveringen aanvinken
     pg.click('.tabbar a[data-tab="agenda"]'); pg.wait_for_timeout(500)
@@ -408,6 +416,7 @@ with sync_playwright() as p:
             pg.add_init_script("localStorage.setItem('track.v2." + UID + ".p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")
         pg.goto(base + url); pg.wait_for_selector(".page .top"); pg.wait_for_timeout(1100)
         return pg, errs
+    BTRAKT["mode"] = "linked"
     pg, errs = live_page(390, 844)
     check(pg.locator("#sec-verder .card-txt b").first.inner_text() == "Livestream", "live: Verder kijken uit Trakt")
     check("S1 • A5 - Vijf" in pg.locator("#sec-verder .card-txt").first.inner_text(), "live: aflevering en titel onder de kaart")
@@ -445,20 +454,28 @@ with sync_playwright() as p:
         pg.click(f'.chip:has-text("{seg}")'); pg.wait_for_timeout(500)
         check(want in pg.locator(".page").inner_text(), f"live: {seg} toont {want}")
     pg.click('.tabbar a[data-tab="instellingen"]'); pg.wait_for_timeout(300)
-    check("Gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "live: Trakt gekoppeld in Instellingen")
+    check("via Bingr" in pg.locator('[data-trakt-value]').inner_text(), "live: Trakt gekoppeld via Bingr in Instellingen")
     check(not errs, "live: geen scriptfouten: " + "; ".join(errs[:3]))
-    # OAuth-terugkeer in de schil
+    # Trakt komt uit het Bingr-account: verlopen token wordt ververst en teruggezet; niet gekoppeld geeft de melding
+    posted.clear(); PUTS.clear(); BTRAKT["mode"] = "expired"
     pg, errs = live_page(390, 844, "?shell=ios#instellingen", seed=False)
-    check("Niet gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "oauth: begint niet gekoppeld")
-    pg.evaluate("localStorage.setItem('track.oauth', JSON.stringify({verifier:'V'.repeat(50),state:'S1',scope:'11111111-2222-3333-4444-555555555555.p1',redirect:'bingrtrack://oauth/trakt',ts:Date.now()}))")
-    pg.evaluate("window.bingrTrackOAuth('bingrtrack://oauth/trakt?code=CODE1&state=WRONG')"); pg.wait_for_timeout(300)
-    check(not any(p.startswith("/oauth/token") for p, d in posted), "oauth: verkeerde state wordt geweigerd")
-    pg.evaluate("localStorage.setItem('track.oauth', JSON.stringify({verifier:'V'.repeat(50),state:'S1',scope:'11111111-2222-3333-4444-555555555555.p1',redirect:'bingrtrack://oauth/trakt',ts:Date.now()}))")
-    pg.evaluate("window.bingrTrackOAuth('bingrtrack://oauth/trakt?code=CODE1&state=S1')"); pg.wait_for_timeout(1200)
-    tok = [d for p, d in posted if p.startswith("/oauth/token")]
-    check(tok and "CODE1" in tok[0] and "code_verifier" in tok[0] and "bingrtrack://oauth/trakt" in tok[0], "oauth: code met PKCE-verifier uitgewisseld")
-    check("Gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "oauth: gekoppeld na terugkeer")
-    check(not errs, "oauth: geen scriptfouten: " + "; ".join(errs[:3]))
+    pg.wait_for_timeout(4500)
+    check(any(p.startswith("/oauth/token") for p, d in posted), "bingr: verlopen token uit het account wordt ververst (auth.trakt.tv)")
+    back = [d for sec, d in PUTS if sec == "connections"]
+    check(back and back[0]["trakt"]["refreshToken"] == "RT" and back[0]["trakt"]["accessToken"] == "AT" and back[0].get("opensubtitles"), "bingr: nieuw tokenpaar terug in het account, rest van connections blijft")
+    check("via Bingr" in pg.locator('[data-trakt-value]').inner_text(), "bingr: gekoppeld via het account")
+    check(not errs, "bingr: geen scriptfouten: " + "; ".join(errs[:3]))
+    BTRAKT["mode"] = "none"; PUTS.clear()
+    pg, errs = live_page(390, 844, "?shell=ios#ontdekken", seed=False)
+    pg.wait_for_selector("#sec-trending .card-art"); pg.locator("#sec-trending .card-art").first.click(); pg.wait_for_selector(".sheet .actions")
+    pg.wait_for_selector(".sheet .rt"); check("8.5" in pg.locator(".sheet .rt").inner_text(), "bingr: beoordelingen werken zonder Trakt-koppeling")
+    pg.locator('.sheet .actions button:has-text("kijklijst")').first.click(); pg.wait_for_timeout(500)
+    check(pg.locator('.sheet a[href="https://bingr.online/account/"]').count() >= 1 and "Mijn Bingr" in pg.locator(".sheet").last.inner_text(), "bingr: kijklijst zonder Trakt toont de melding met Open Bingr")
+    pg.keyboard.press("Escape"); pg.keyboard.press("Escape")
+    pg.goto(pg.url.split("#")[0] + "#instellingen"); pg.wait_for_timeout(600)
+    check("Niet gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "bingr: zonder koppeling in Bingr staat Track op niet gekoppeld")
+    check(not [1 for sec, d in PUTS if d and d.get("trakt") is None], "bingr: Track schrijft nooit trakt:null naar Bingr")
+    check(not errs, "bingr: geen scriptfouten (niet gekoppeld): " + "; ".join(errs[:3]))
     b.close()
 print("\nGeslaagd" if not fails else f"\n{len(fails)} fout(en)")
 sys.exit(1 if fails else 0)
