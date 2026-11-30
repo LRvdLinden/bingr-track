@@ -28,12 +28,17 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         PRODUCT_BUNDLE_IDENTIFIER: nl.lrvdlinden.bingrtrack
         PRODUCT_NAME: BingrTrack
+        IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        INFOPLIST_KEY_CFBundleDisplayName: BingrTrack
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.entertainment
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
         MARKETING_VERSION: $(TRACK_VERSION)
         CURRENT_PROJECT_VERSION: $(TRACK_BUILD)
     info:
       path: Info.plist
       properties:
-        CFBundleDisplayName: Bingr Track
+        CFBundleDisplayName: BingrTrack
         CFBundleDevelopmentRegion: nl
         CFBundleLocalizations: [en, nl, de, fr, es, it, pt, tr, pl, ar, zh-Hans]
         CFBundleShortVersionString: $(MARKETING_VERSION)
@@ -46,7 +51,7 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSFaceIDUsageDescription: Gebruik Face ID om Bingr Track te ontgrendelen.
+        NSFaceIDUsageDescription: Gebruik Face ID om BingrTrack te ontgrendelen.
         BingrURL: $(BINGR_SUPABASE_URL)
         BingrPublishableKey: $(BINGR_SUPABASE_PUBLISHABLE_KEY)
         TraktClientID: $(TRACK_TRAKT_CLIENT_ID)

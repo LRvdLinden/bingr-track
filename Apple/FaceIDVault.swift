@@ -28,7 +28,7 @@ final class FaceIDVault {
             return
         }
         context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics,
-                               localizedReason: "Ontgrendel je Bingr Track-sessie") { success, _ in
+                               localizedReason: "Ontgrendel je BingrTrack-sessie") { success, _ in
             DispatchQueue.main.async { completion(success ? context : nil) }
         }
     }

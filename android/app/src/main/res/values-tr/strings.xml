@@ -38,7 +38,7 @@
     <string name="more_apps_subtitle">iPhone, iPad, Apple TV ve Homey için uygulamalar</string>
     <string name="more_apps_view">Görüntüle</string>
     <string name="offline_title">Bağlantı yok</string>
-    <string name="offline_body">Bingr Track’in listelerini ve ajandanı göstermesi için internet bağlantısı gerekir.</string>
+    <string name="offline_body">BingrTrack’in listelerini ve ajandanı göstermesi için internet bağlantısı gerekir.</string>
     <string name="retry">Tekrar dene</string>
     <string name="no_browser">Kullanılabilir tarayıcı yok.</string>
 </resources>
