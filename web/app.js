@@ -57,8 +57,8 @@
 
   // ---------- taal en opmaak ----------
   let langPref = store.get("track.lang") || "auto";
-  // taal: in de schil de taal van het apparaat (?lang=xx van de schil, anders navigator.language); in de browser de keuze in Instellingen, anders de browsertaal
-  const autoLang = () => I.resolve(query.get("lang")) || [...(navigator.languages || []), navigator.language].map(I.resolve).find(Boolean) || "en";
+  // taal: in de schil de taal van het apparaat (?lang=xx van de schil, anders navigator.language); in de browser de keuze in Instellingen, anders Nederlands als dat in de talenlijst van de browser staat, anders de eerste ondersteunde browsertaal, anders Engels
+  const autoLang = () => I.resolve(query.get("lang")) || L.pickLang([...(navigator.languages || []), navigator.language], I.resolve);
   function applyLang() {
     const l = shell ? autoLang() : (I.LANGS.includes(langPref) ? langPref : autoLang());
     I.setLang(l);
