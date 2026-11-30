@@ -1,49 +1,81 @@
-"""App Store-afbeeldingen van BingrTrack: getrouwe nabouw (GEEN simulatoropnames).
+"""App Store-afbeeldingen van BingrTrack: getrouwe nabouw (GEEN simulatoropnames), in de stijl van de Bingr-screenshots.
 De webapp (web/) draait lokaal met een nagebootste backend en voorbeeldgegevens (zoals test/web_smoke.py) in headless Chromium
-op het native schermformaat. Een nagebootste schil (statusbalk, tabbalk, profielknop) komt eroverheen; daarna komt het scherm
-in een iPhone/iPad-mockup op Bingr-rood met een korte kop. Gebruik: python3 AppStore/generator/render.py [uitvoermap]
-Alleen Playwright, Pillow en Chromium nodig; geen netwerk. Titels en kaarten zijn verzonnen (gradienten), geen posters van derden."""
-import os, sys, json, io, struct, zlib, functools, http.server, threading, colorsys
-from PIL import Image, ImageDraw, ImageFont
+op het native schermformaat; een nagebootste schil (statusbalk, tabbalk, profielknop) komt eroverheen. Daarna komt het scherm in
+dezelfde mockup, kop, rode streep en sfeerlicht als de Bingr-pakketten (zwarte achtergrond, Inter Display 900).
+Covers: de rechtenvrije demo-covers van Bingr (LRvdLinden/bingr-website, assets/img/covers/{nl,en}: verzonnen titels, geen posters
+van derden); de titels in de voorbeeldgegevens worden bij het renderen aangepast aan de cover (kopie van web/, de app zelf blijft
+ongewijzigd). Gebruik: COVERS=<map met nl/ en en/> python3 AppStore/generator/render.py [uitvoermap]
+Alleen Playwright, Pillow en Chromium nodig; geen netwerk."""
+import os, sys, json, io, shutil, tempfile, functools, http.server, threading, base64
+from PIL import Image
 from playwright.sync_api import sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 WEB = os.path.join(ROOT, "web")
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "AppStore", "screenshots")
-RED = (229, 9, 20)
-FONT_B = "/usr/share/fonts/opentype/inter/Inter-Bold.otf"
-FONT_M = "/usr/share/fonts/opentype/inter/Inter-Medium.otf"
+COVERS = os.environ.get("COVERS", "/home/claude/bingr-website/assets/img/covers")
 
-# (map, canvas px, scherm in css-px, schaal)
+# apparaat: (canvas px, schermgrootte in css-px, schaal van de opname); iPhone 6.1 gebruikt dezelfde opname als 6.3
 DEVICES = {
-    "iphone-6.3": ((1206, 2622), (402, 874), 3),
-    "iphone-6.1": ((1179, 2556), (393, 852), 3),
-    "ipad-13": ((2064, 2752), (1032, 1376), 2),
+    "iphone-6.3": ((1206, 2622), "iphone"),
+    "iphone-6.1": ((1179, 2556), "iphone"),
+    "ipad-13": ((2064, 2752), "ipad"),
 }
+CAP = {"iphone": ((402, 874), 3), "ipad": ((1032, 1376), 2)}
 LANGS = {"nl-NL": ("nl", "nl-NL"), "en-US": ("en", "en-US")}
 SCREENS = ["onboarding", "vandaag", "agenda", "ontdekken", "lijsten", "beoordelingen"]
-HEAD = {
-    "nl-NL": {"onboarding": "Welkom bij BingrTrack", "vandaag": "Alles wat je volgt, vandaag", "agenda": "Zie wat er deze week uitkomt",
-              "ontdekken": "Ontdek nieuwe series en films", "lijsten": "Je kijklijst en eigen lijsten", "beoordelingen": "Beoordelingen op één plek"},
-    "en-US": {"onboarding": "Welcome to BingrTrack", "vandaag": "Everything you follow, today", "agenda": "See what airs this week",
-              "ontdekken": "Discover new shows and films", "lists": "", "lijsten": "Your watchlist and own lists", "beoordelingen": "Ratings in one place"},
-}
 FILES = {"onboarding": "01_welkom", "vandaag": "02_vandaag", "agenda": "03_agenda", "ontdekken": "04_ontdekken", "lijsten": "05_lijsten", "beoordelingen": "06_beoordelingen"}
+COPY = {
+    "onboarding": {"nl": ["Welkom bij\nBingrTrack", "Jouw companion bij Bingr"], "en": ["Welcome to\nBingrTrack", "Your companion to Bingr"]},
+    "vandaag": {"nl": ["Alles wat je volgt,\nvandaag", "Verder kijken en wat nieuw is"], "en": ["Everything you\nfollow, today", "Continue watching and what’s new"]},
+    "agenda": {"nl": ["Zie wat er deze\nweek uitkomt", "Een weekstrip met afleveringen"], "en": ["See what airs\nthis week", "A week strip with episodes"]},
+    "ontdekken": {"nl": ["Ontdek nieuwe\nseries en films", "Trending, uitgaven en verwacht"], "en": ["Discover new\nshows and films", "Trending, releases and anticipated"]},
+    "lijsten": {"nl": ["Je kijklijst en\neigen lijsten", "Geschiedenis, bibliotheek en gedeeld"], "en": ["Your watchlist\nand own lists", "History, library and shared"]},
+    "beoordelingen": {"nl": ["Beoordelingen\nop één plek", "Per titel, seizoen en aflevering"], "en": ["Ratings in\none place", "Per title, season and episode"]},
+}
+GLOW = {"onboarding": "noordlicht", "vandaag": "wolfsuur", "agenda": "kustlijn", "ontdekken": "glas", "lijsten": "haven", "beoordelingen": "noordlicht"}
 
-def art(seed, w=300, h=450):
-    """Zelfgetekende gradientkaart als nagebootste poster/still (kleur per titel)."""
-    hue = (sum(map(ord, seed)) * 37 % 360) / 360
-    c1 = tuple(int(x * 255) for x in colorsys.hsv_to_rgb(hue, .62, .55)); c2 = tuple(int(x * 255) for x in colorsys.hsv_to_rgb((hue + .12) % 1, .7, .18))
-    im = Image.new("RGB", (w, h)); px = im.load()
-    for y in range(h):
-        for x in range(w):
-            t = (x / w * .4 + y / h * .6)
-            px[x, y] = tuple(int(c1[i] * (1 - t) + c2[i] * t) for i in range(3))
-    b = io.BytesIO(); im.save(b, "PNG"); return b.getvalue()
+# demo-titel van de app (NL) -> cover; (titel op de cover NL, titel op de cover EN)
+TITLES = {
+    "De Wachters": ("wolfsuur", "Wolfsuur", "Wolfshade"), "Noordlicht": ("noordlicht", "Noordlicht", "Northlight"), "Zoutmeer": ("kustlijn", "kustlijn", "Coastline"),
+    "Het Veerhuis": ("erfenis", "De Erfenis", "Hollow Manor"), "Late Gasten": ("stillestad", "Stille Stad", "Quiet Quarter"), "Glasbloem": ("glas", "Glazen Rijk", "Glass Kingdom"),
+    "Stille Haven": ("haven", "De Laatste Haven", "The Last Harbor"), "De Kapitein": ("ekster", "Codenaam Ekster", "Codename Magpie"), "Zeven Dagen": ("archief", "Het Archief", "Archive Nine"),
+    "Oostenwind": ("diepzee", "Diepzee", "Deepwater Drift"), "De Vuurtoren": ("vuurlinie", "Vuurlinie", "Fire Line"), "Wintertuin": ("piraten", "Ruimtepiraten", "Space Pirates"),
+    "Nachtrit": ("nachtrit", "Nachtrit", "Last Fare"), "Rode Dageraad": ("polder", "Polder Noir", "Polder Noir"), "Pier 9": ("stationzero", "Station Zero", "Station Zero"),
+}
+EN_TEXT = {"Aan de rand": "On the Edge", "Eb": "Ebb", "Terug": "Return", "De gast": "The Guest", "De sluis": "The Lock", "Laagwater": "Low Tide", "Het signaal": "The Signal",
+           "De overtocht": "The Crossing", "Middernacht": "Midnight", "IJsgang": "Ice Drift", "Scherven": "Shards", "Rugwind": "Tailwind", "Vloed": "Flood", "Open deur": "Open Door",
+           "Slot": "Closing", "Het eiland": "The Island", "Spiegel": "Mirror", "Weekendseries": "Weekend shows", "Beste Nederlandse series": "Best Dutch shows",
+           "Films voor een regenachtige zondag": "Films for a rainy Sunday", "Samen kijken": "Watching together", "seriefan": "showfan", "filmavond": "movienight"}
 
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
+
+def prepare(tmp, lang):
+    """Kopie van web/ met demo-titels die bij de covers passen, plus de covers (en 16:9-uitsneden) onder __cover/."""
+    d = os.path.join(tmp, "web-" + lang)
+    shutil.copytree(WEB, d)
+    js = open(os.path.join(d, "data.js"), encoding="utf-8").read()
+    for old, (key, nl, en) in TITLES.items(): js = js.replace('"%s"' % old, '"%s"' % (nl if lang == "nl" else en))
+    if lang == "en":
+        for old, new in EN_TEXT.items(): js = js.replace('"%s"' % old, '"%s"' % new)
+    open(os.path.join(d, "data.js"), "w", encoding="utf-8").write(js)
+    os.makedirs(os.path.join(d, "__cover"))
+    for key in {v[0] for v in TITLES.values()}:
+        im = Image.open(os.path.join(COVERS, lang, key + ".webp")).convert("RGB")
+        im.save(os.path.join(d, "__cover", key + ".jpg"), quality=92)
+        w, h = im.size; ch = int(w * 9 / 16); y0 = int((h - ch) * .45)
+        im.crop((0, y0, w, y0 + ch)).resize((780, int(780 * 9 / 16))).save(os.path.join(d, "__cover", key + "_b.jpg"), quality=90)
+    return d
+
+COVER_JS = """
+(() => { const MAP = %s;
+  const apply = () => document.querySelectorAll('.art:not([data-cv]), .onb-cover:not([data-cv])').forEach(el => {
+    const t = el.querySelector(':scope > .t'); const k = t && MAP[t.textContent.trim()]; if (!k) return;
+    el.dataset.cv = '1'; el.style.backgroundImage = "url('/__cover/" + k + ".jpg')"; el.style.backgroundSize = 'cover'; el.style.backgroundPosition = 'center'; t.style.visibility = 'hidden'; });
+  new MutationObserver(apply).observe(document, {childList: true, subtree: true}); document.addEventListener('DOMContentLoaded', apply); setInterval(apply, 150); })();
+"""
 
 UID = "11111111-2222-3333-4444-555555555555"
 HDR = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
@@ -103,23 +135,26 @@ NATIVE_JS = r"""(args) => {
 }
 """
 
-def native_args(lang, active, onboarding):
-    import importlib.util
-    return None
 
-def capture(b, base, kind, lang, locale, css_size, scale):
-    w, h = css_size
+def capture(b, base, kind, lang, locale, dev):
+    (w, h), scale = CAP[dev]
+    titles = {v[1 if lang == "nl" else 2]: v[0] for v in TITLES.values()}
     ctx = b.new_context(viewport={"width": w, "height": h}, device_scale_factor=scale, locale=locale, has_touch=True, is_mobile=False, bypass_csp=True)
     pg = ctx.new_page()
     live = kind in ("beoordelingen", "onboarding")
+    trend = [("Noordlicht", "Northlight"), ("Wolfsuur", "Wolfshade"), ("kustlijn", "Coastline")]
+    API["/shows/trending"] = [{"watchers": 9 - i, "show": show(t[0 if lang == "nl" else 1], 5 + i)} for i, t in enumerate(trend)]
     def other(r):
         u = r.request.url
         if u.endswith("/config.js"): return r.fulfill(status=200, content_type="application/javascript", body=CFG % ("testclient" if live else ""))
-        if "image.tmdb.org" in u: return r.fulfill(status=200, content_type="image/png", body=art(u.split("/")[-1], 300, 450 if "/w342/" in u else 169))
+        if "image.tmdb.org" in u:
+            name = u.split("/")[-1]
+            return r.fulfill(status=200, content_type="image/jpeg", body=open(os.path.join(prep[lang], "__cover", name), "rb").read())
         if "/functions/v1/title-meta" in u:
             if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=HDR)
-            q = u.split("q=")[-1].split("&")[0]
-            return r.fulfill(status=200, headers=HDR, content_type="application/json", body=json.dumps({"poster": "/" + q + "_p.jpg", "backdrop": "/" + q + "_b.jpg", "overview": {"nl": "Een voorbeeldtitel.", "en": "An example title."}}))
+            from urllib.parse import unquote_plus
+            q = unquote_plus(u.split("q=")[-1].split("&")[0]); k = titles.get(q, "noordlicht")
+            return r.fulfill(status=200, headers=HDR, content_type="application/json", body=json.dumps({"poster": "/%s.jpg" % k, "backdrop": "/%s_b.jpg" % k, "overview": {"nl": "Een voorbeeldtitel.", "en": "An example title."}}))
         if "supabase.co" in u: return supa(r)
         if "api.trakt.tv" in u or "auth.trakt.tv" in u:
             if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=HDR)
@@ -132,104 +167,107 @@ def capture(b, base, kind, lang, locale, css_size, scale):
         return r.continue_() if u.startswith(base) else r.abort()
     pg.route("**/*", other)
     onb = kind == "onboarding"
+    pg.add_init_script(COVER_JS % json.dumps(titles))
     if onb: pg.add_init_script("localStorage.removeItem('track.onboarded');")
     elif live: pg.add_init_script(SEED + LIVE_TOKEN)
     else: pg.add_init_script("window.TRACK_TEST_DEMO = true;" + SEED)
     pg.goto(f"{base}?shell=ios&lang={lang}" + ("" if onb else "#" + ("ontdekken" if live else kind)))
-    tabs = None
     if onb:
-        pg.wait_for_selector(".onb-page.p1 .onb-btn.primary", timeout=8000); pg.wait_for_timeout(900)
+        pg.wait_for_selector(".onb-page.p1 .onb-btn.primary", timeout=8000); pg.wait_for_timeout(1500)
     else:
         pg.wait_for_selector(".page .top", timeout=8000); pg.wait_for_timeout(1500)
     if kind == "beoordelingen":
+        pg.add_style_tag(content=".dhero{flex:none!important}")   # hoogte 170px zoals bedoeld (anders krimpt de hero in de scrollende sheet)
         pg.locator("#sec-trending .card-art").first.click(); pg.wait_for_selector(".sheet .rt-score, .sheet .rt .rt-row", timeout=6000); pg.wait_for_timeout(600)
-        pg.evaluate("(()=>{const rt=document.querySelector('.sheet .rt');let e=rt;while(e&&e.scrollHeight<=e.clientHeight+2)e=e.parentElement;if(e)e.scrollTop=Math.max(0,rt.getBoundingClientRect().top-e.getBoundingClientRect().top+e.scrollTop-OFFSET)})()".replace("OFFSET", os.environ.get("RT_OFF", "95"))); pg.wait_for_timeout(500)
-    if kind == "lijsten": pg.wait_for_timeout(500)
-    tabnames = pg.evaluate("(l)=>{const T=window.TrackI18n?.tables?.[l];return T?[T.today,T.agenda,T.discover,T.lists,T.settings]:null}", lang)
-    if not tabnames:
-        tabnames = {"nl": ["Vandaag", "Agenda", "Ontdekken", "Lijsten", "Instellingen"], "en": ["Today", "Calendar", "Discover", "Lists", "Settings"]}[lang]
+        pg.evaluate("(()=>{const rt=document.querySelector('.sheet .rt');let e=rt;while(e&&e.scrollHeight<=e.clientHeight+2)e=e.parentElement;if(e)e.scrollTop=Math.max(0,rt.getBoundingClientRect().top-e.getBoundingClientRect().top+e.scrollTop-%s)})()" % os.environ.get("RT_OFF", "100000")); pg.wait_for_timeout(500)
+    tabnames = pg.evaluate("(l)=>{const T=window.TrackI18n?.tables?.[l];return T?[T.today,T.agenda,T.discover,T.lists,T.settings]:null}", lang) or \
+        {"nl": ["Vandaag", "Agenda", "Ontdekken", "Lijsten", "Instellingen"], "en": ["Today", "Calendar", "Discover", "Lists", "Settings"]}[lang]
     ids = ["vandaag", "agenda", "ontdekken", "lijsten", "instellingen"]
-    active = "ontdekken" if kind == "beoordelingen" else kind
-    ipad = w > 700
+    ipad = dev == "ipad"
     if not onb: pg.evaluate("(a)=>window.BingrTrack&&BingrTrack.setInsets&&BingrTrack.setInsets(a)", {"top": 34 if ipad else 59, "bottom": 20 if ipad else 34, "tabbar": 110})
-    pg.evaluate(NATIVE_JS, {"tabs": list(zip(ids, tabnames)), "active": active, "tabbar": not onb, "profile": not onb and kind != "beoordelingen", "w": w})
-    pg.wait_for_timeout(200)
+    pg.evaluate(NATIVE_JS, {"tabs": list(zip(ids, tabnames)), "active": "ontdekken" if kind == "beoordelingen" else kind, "tabbar": not onb, "profile": not onb and kind != "beoordelingen", "w": w})
+    pg.wait_for_timeout(250)
     png = pg.screenshot(type="png")
     ctx.close()
-    return Image.open(io.BytesIO(png)).convert("RGB")
+    return png
 
-def rounded(im, r):
-    m = Image.new("L", im.size, 0); ImageDraw.Draw(m).rounded_rectangle((0, 0, im.size[0] - 1, im.size[1] - 1), r, fill=255)
-    out = im.convert("RGBA"); out.putalpha(m); return out
+# ---------- samenstelling in de stijl van Bingr (zelfde maten als Bingr/AppStore/generator/page.html) ----------
+PAGE = """<!doctype html><html><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}html,body{background:#000;overflow:hidden}
+body{color:#fff;font-family:Inter,-apple-system,'SF Pro Text','Helvetica Neue',Arial,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+#canvas{position:relative;overflow:hidden;background:#000}.amb{position:absolute;pointer-events:none}
+.head{position:absolute;left:0;right:0;text-align:center}
+.head h1{font-family:'Inter Display','SF Pro Display',Inter,sans-serif;font-weight:900;letter-spacing:-.024em;word-spacing:.08em;line-height:1.0;white-space:pre;display:inline-block}
+.head .bar{display:block;margin:0 auto;border-radius:99px;background:#E50914}.head p{font-weight:500;color:#c4c4c4;letter-spacing:-.005em}
+</style></head><body><div id="canvas">%s</div><script>
+document.body.style.zoom=%f;
+document.querySelectorAll('.head h1').forEach(h=>{const max=+h.dataset.max;let fs=parseFloat(h.style.fontSize);while(h.getBoundingClientRect().width/%f>max&&fs>10){fs-=1;h.style.fontSize=fs+'px'}});
+</script></body></html>"""
 
-def compose(screen, size, headline, ipad):
-    W, H = size
-    bg = Image.new("RGB", size, RED); px = ImageDraw.Draw(bg)
-    # zachte verloop: iets donkerder naar onderen
-    for y in range(H):
-        f = y / H * .28
-        px.line([(0, y), (W, y)], fill=tuple(int(c * (1 - f)) for c in RED))
-    # kop
-    fs = int(W * (0.066 if ipad else 0.078))
-    font = ImageFont.truetype(FONT_B, fs)
-    maxw = int(W * .84); words = headline.split(); lines = []; cur = ""
-    for wd in words:
-        t = (cur + " " + wd).strip()
-        if px.textlength(t, font=font) <= maxw: cur = t
-        else: lines.append(cur); cur = wd
-    lines.append(cur)
-    top = int(H * .045); lh = int(fs * 1.16); y = top
-    for ln in lines:
-        px.text(((W - px.textlength(ln, font=font)) / 2, y), ln, font=font, fill="white"); y += lh
-    # apparaat
-    dev_top = y + int(H * .03); dev_h = H - dev_top - int(H * .035)
-    bz_f = 0.030 if not ipad else 0.026
-    sw0, sh0 = screen.size
-    # schermhoogte = dev_h - 2*bz, bz = bz_f*dev_w ; breedte volgt uit de verhouding
-    ratio = sw0 / sh0
-    dev_w = int((dev_h) * ratio / (1 + 2 * bz_f * ratio) * 1.0 + 0)  # benadering, daarna exact
-    bz = int(dev_w * bz_f); sh = dev_h - 2 * bz; sw = int(sh * ratio); dev_w = sw + 2 * bz
-    if dev_w > W * .9:
-        dev_w = int(W * .9); bz = int(dev_w * bz_f); sw = dev_w - 2 * bz; sh = int(sw / ratio); dev_h = sh + 2 * bz
-    x0 = (W - dev_w) // 2; y0 = dev_top
-    rad = int(dev_w * (0.115 if not ipad else 0.045)); srad = rad - bz
-    body = Image.new("RGBA", (dev_w, dev_h), (0, 0, 0, 0)); d = ImageDraw.Draw(body)
-    d.rounded_rectangle((0, 0, dev_w - 1, dev_h - 1), rad, fill=(28, 28, 30, 255), outline=(70, 70, 74, 255), width=max(2, bz // 8))
-    d.rounded_rectangle((bz // 3, bz // 3, dev_w - 1 - bz // 3, dev_h - 1 - bz // 3), rad - bz // 3, outline=(8, 8, 9, 255), width=max(2, bz // 4))
-    # schaduw
-    sh_l = Image.new("RGBA", (W, H), (0, 0, 0, 0)); ImageDraw.Draw(sh_l).rounded_rectangle((x0, y0 + 24, x0 + dev_w, y0 + dev_h + 24), rad, fill=(0, 0, 0, 90))
-    from PIL import ImageFilter
-    base = bg.convert("RGBA"); base.alpha_composite(sh_l.filter(ImageFilter.GaussianBlur(28)))
-    base.alpha_composite(body, (x0, y0))
-    scr = rounded(screen.resize((sw, sh), Image.LANCZOS), srad); base.alpha_composite(scr, (x0 + bz, y0 + bz))
-    if not ipad:  # Dynamic Island
-        iw, ih = int(sw * .30), int(sw * .088); ImageDraw.Draw(base).rounded_rectangle((x0 + bz + (sw - iw) // 2, y0 + bz + int(sw * .03), x0 + bz + (sw + iw) // 2, y0 + bz + int(sw * .03) + ih), ih // 2, fill=(0, 0, 0, 255))
-    else:  # kleine cameradot
-        r = int(sw * .004); cx = x0 + dev_w // 2; cy = y0 + bz // 2
-        ImageDraw.Draw(base).ellipse((cx - r * 2, cy - r * 2, cx + r * 2, cy + r * 2), fill=(10, 10, 12, 255))
-    # zijknoppen
-    ImageDraw.Draw(base).rounded_rectangle((x0 + dev_w - 1, y0 + int(dev_h * .22), x0 + dev_w + max(4, bz // 5), y0 + int(dev_h * .32)), 3, fill=(60, 60, 64, 255))
-    return base.convert("RGB")
+def head(copy, top, fs, bar_w, bar_h, gap, sub, maxw):
+    return f'<div class="head" style="top:{top}px"><h1 style="font-size:{fs}px" data-max="{maxw}">{copy[0]}</h1><i class="bar" style="width:{bar_w}px;height:{bar_h}px;margin-top:{gap}px;margin-bottom:{gap * .9}px"></i><p style="font-size:{sub}px">{copy[1]}</p></div>'
+
+def device_html(kind, x, y, dw, img):
+    if kind == "iphone":
+        pad, ring = dw * .023, dw * .006; sw = dw - 2 * (pad + ring); sh = 874 * sw / 402
+        return (f'<div style="position:absolute;left:{x}px;top:{y}px;width:{dw}px;height:{sh + 2 * (pad + ring)}px;border-radius:{dw * .155}px;padding:{ring}px;background:linear-gradient(145deg,#5a5a60,#1c1c1f 30%,#3a3a3f 60%,#141416);box-shadow:0 {dw * .05}px {dw * .12}px #000c">'
+                f'<div style="width:100%;height:100%;border-radius:{dw * .149}px;background:#050505;padding:{pad}px"><div style="position:relative;width:{sw}px;height:{sh}px;border-radius:{dw * .128}px;overflow:hidden;background:#000">'
+                f'<img src="{img}" style="position:absolute;left:0;top:0;width:{sw}px;height:{sh}px"><div style="position:absolute;top:{11 * sw / 402}px;left:50%;width:{124 * sw / 402}px;height:{36 * sw / 402}px;margin-left:{-62 * sw / 402}px;border-radius:{20 * sw / 402}px;background:#000"></div></div></div></div>')
+    pad, ring = dw * .028, dw * .004; sw = dw - 2 * (pad + ring); sh = 1376 * sw / 1032
+    return (f'<div style="position:absolute;left:{x}px;top:{y}px;width:{dw}px;height:{sh + 2 * (pad + ring)}px;border-radius:{dw * .06}px;padding:{ring}px;background:linear-gradient(145deg,#606066,#1d1d20 30%,#3c3c41 60%,#141416);box-shadow:0 40px 120px #000d">'
+            f'<div style="width:100%;height:100%;border-radius:{dw * .056}px;background:#050505;padding:{pad}px"><div style="position:relative;width:{sw}px;height:{sh}px;border-radius:{dw * .03}px;overflow:hidden;background:#000">'
+            f'<img src="{img}" style="position:absolute;left:0;top:0;width:{sw}px;height:{sh}px"></div></div></div>')
+
+def compose(tmp, raw_path, size, kind, shot, lang, lc):
+    W, H = size; BASE = 1179 if kind == "iphone" else 2064; Z = W / BASE; BH = H / Z
+    copy = COPY[shot][lang]; glow_img = "file://" + os.path.join(tmp, "web-" + lang, "__cover", GLOW[shot] + ".jpg")
+    img = "file://" + raw_path
+    if kind == "iphone":
+        dw = 870; dx = (BASE - dw) / 2; dh = 874 * (dw * (1 - 2 * .029)) / 402 + dw * .058; dy = BH - dh - 66
+        html = (f'<div class="amb" style="left:{dx - 330}px;top:{dy - 60}px;width:{dw + 660}px;height:{dh * .95}px;background:url(\'{glow_img}\') center/cover;filter:blur(170px) saturate(1.5);opacity:.75"></div>'
+                f'<div class="amb" style="left:0;right:0;top:0;height:{dy + 200}px;background:linear-gradient(#000 35%,#0000)"></div>'
+                + head(copy, dy * .2 + 36, 112, 116, 14, 38, 44, 1040) + device_html("iphone", dx, dy, dw, img))
+    else:
+        dw = 1520; dx = (BASE - dw) / 2; dh = 1376 * (dw * (1 - 2 * .032)) / 1032 + dw * .064; dy = BH - dh - 70
+        html = (f'<div class="amb" style="left:{dx - 100}px;top:{dy + 120}px;width:{dw + 200}px;height:{dh * .75}px;background:url(\'{glow_img}\') center/cover;filter:blur(200px) saturate(1.5);opacity:.5"></div>'
+                + head(copy, dy * .2 + 30, 128, 140, 16, 42, 52, 1840) + device_html("ipad", dx, dy, dw, img))
+    html = html.replace("<div class=\"head\"", "<div class=\"head\"", 1)
+    page = PAGE % (html, Z, Z)
+    page = page.replace('<div id="canvas">', f'<div id="canvas" style="width:{BASE}px;height:{BH}px">')
+    p = os.path.join(tmp, f"c_{kind}_{shot}_{lang}.html"); open(p, "w", encoding="utf-8").write(page)
+    return p
 
 def main():
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=WEB))
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    base = f"http://127.0.0.1:{srv.server_address[1]}/"
-    only_dev = os.environ.get("ONLY_DEV"); only_lang = os.environ.get("ONLY_LANG")
+    only_dev = os.environ.get("ONLY_DEV"); only_lang = os.environ.get("ONLY_LANG"); only_shot = os.environ.get("ONLY_SHOT")
+    tmp = tempfile.mkdtemp(prefix="trackshots-")
+    global prep
+    prep = {l: prepare(tmp, l) for l in ("nl", "en")}
+    srvs = {}
+    for l, d in prep.items():
+        s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=d)); threading.Thread(target=s.serve_forever, daemon=True).start(); srvs[l] = f"http://127.0.0.1:{s.server_address[1]}/"
     with sync_playwright() as p:
-        b = p.chromium.launch(executable_path="/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None, args=["--no-sandbox"])
+        b = p.chromium.launch(executable_path="/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None, args=["--no-sandbox", "--allow-file-access-from-files"])
+        raws = {}
         for loc, (lang, locale) in LANGS.items():
             if only_lang and loc != only_lang: continue
-            for dev, (size, css, scale) in DEVICES.items():
+            for kind in ("iphone", "ipad"):
+                for shot in SCREENS:
+                    if only_shot and shot != only_shot: continue
+                    rp = os.path.join(tmp, f"raw_{kind}_{shot}_{lang}.png")
+                    open(rp, "wb").write(capture(b, srvs[lang], shot, lang, locale, kind)); raws[(kind, shot, lang)] = rp
+            for dev, (size, kind) in DEVICES.items():
                 if only_dev and dev != only_dev: continue
                 d = os.path.join(OUT, loc, dev); os.makedirs(d, exist_ok=True)
-                for kind in SCREENS:
-                    scr = capture(b, base, kind, lang, locale, css, scale)
-                    img = compose(scr, size, HEAD[loc][kind], dev.startswith("ipad"))
-                    assert img.size == size and img.mode == "RGB"
-                    img.save(os.path.join(d, f"{FILES[kind]}_{size[0]}x{size[1]}.png"), "PNG", optimize=True)
-                    print("ok", loc, dev, kind, flush=True)
+                for shot in SCREENS:
+                    if only_shot and shot != only_shot: continue
+                    cp = compose(tmp, raws[(kind, shot, lang)], size, kind, shot, lang, loc)
+                    pg = b.new_page(viewport={"width": size[0], "height": size[1]}, device_scale_factor=1)
+                    pg.goto("file://" + cp); pg.wait_for_load_state("networkidle"); pg.evaluate("document.fonts.ready"); pg.wait_for_timeout(300)
+                    path = os.path.join(d, f"{FILES[shot]}_{size[0]}x{size[1]}.png"); pg.screenshot(path=path); pg.close()
+                    im = Image.open(path).convert("RGB"); assert im.size == size; im.save(path, "PNG", optimize=True)
+                    print("ok", loc, dev, shot, flush=True)
         b.close()
+    shutil.rmtree(tmp, ignore_errors=True)
 
 if __name__ == "__main__":
     main()

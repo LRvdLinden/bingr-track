@@ -31,7 +31,7 @@ Afgeleid uit de code van build 13 (`project.yml`, `TrackVersion.xcconfig`, `Appl
 **Does your app contain, show, or access third-party content? → Yes.**
 - Titelinformatie, beoordelingen en afbeeldingen komen van Trakt (api.trakt.tv) en TMDB (image.tmdb.org en via de Bingr-backend); scores van IMDb en Rotten Tomatoes via Trakt. BingrTrack speelt zelf geen video of audio af.
 - TMDB vraagt bronvermelding: "This product uses the TMDB API but is not endorsed or certified by TMDB." Die staat in de beschrijving (NL en EN), maar **nog niet in de app zelf**. **TODO (code):** voeg de vermelding toe in Instellingen in een volgende build (TMDB-voorwaarden).
-- Geen Trakt-logo's en geen posters van derden in de winkelafbeeldingen: alles in `screenshots/` is zelfgetekend en fictief.
+- Geen Trakt-logo's en geen posters van derden in de winkelafbeeldingen: de covers in `screenshots/` zijn de rechtenvrije demo-covers van Bingr (verzonnen titels).
 
 ### Age Rating (vragenlijst)
 De app toont titels en omschrijvingen van series en films van derden (Trakt/TMDB), maar bevat zelf geen mediacontent.

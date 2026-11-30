@@ -10,7 +10,7 @@ Alles voor App Store Connect voor **BingrTrack** (`nl.lrvdlinden.bingrtrack`) op
 | `metadata/privacy/` | privacytekst NL/EN (samenvatting) |
 | `metadata/review_information/` | `notes.txt` (Engels, voor App Review > Notes), `notes-nl.txt` (alleen ter referentie), contact en demo-account (alleen TODO's) |
 | `screenshots/<taal>/` | `iphone-6.3` (1206x2622), `iphone-6.1` (1179x2556), `ipad-13` (2064x2752); 6 per apparaat en taal |
-| `generator/` | bron van de afbeeldingen (`render.py`); opnieuw maken: `python3 AppStore/generator/render.py` |
+| `generator/` | bron van de afbeeldingen (`render.py`); opnieuw maken: `COVERS=<map met nl/ en en/> python3 AppStore/generator/render.py` |
 
 Header- en zoekresultaatafbeeldingen en app-previews zijn niet gemaakt (niet gevraagd). Geen Mac-, Apple TV- of Watch-schermen: de app is er niet voor.
 
@@ -20,7 +20,11 @@ De app heeft 11 talen; de afbeeldingen zijn er in **nl-NL** en **en-US** (standa
 ## Screenshots (volgorde)
 1 Welkom (onboarding) · 2 Vandaag · 3 Agenda · 4 Ontdekken · 5 Lijsten · 6 Beoordelingen op een titelpagina
 
-**Het zijn getrouwe nabouw, geen simulatoropnames.** De webapp (`web/`) draait lokaal in headless Chromium op het native schermformaat met een nagebootste backend en voorbeeldgegevens (zoals `test/web_smoke.py`); statusbalk, tabbalk en profielknop van de schil zijn eroverheen getekend, daarna volgt de mockup op Bingr-rood (#E50914). Alle titels en kaarten zijn verzonnen en zelfgetekend (gradienten): geen posters of afbeeldingen van Trakt/TMDB, geen echte titels, geen Trakt-logo. De scores in het beoordelingenscherm zijn voorbeeldwaarden uit de testgegevens. De demobanner van de testmodus is verborgen. Simulatoropnames kunnen later in dezelfde mappen komen.
+**Het zijn getrouwe nabouw, geen simulatoropnames.** De webapp (`web/`) draait lokaal in headless Chromium op het native schermformaat met een nagebootste backend en voorbeeldgegevens (zoals `test/web_smoke.py`); statusbalk, tabbalk en profielknop van de schil zijn eroverheen getekend. Daarna volgt de opmaak van de Bingr-pakketten: zwarte achtergrond met sfeerlicht, kop in Inter Display 900 met rode streep en regel eronder, zelfde iPhone- en iPad-mockup, marges en volgorde. Stijl en maten komen uit `Bingr/AppStore/2026-11-30` (generator `page.html`), met BingrTrack-rood #E50914.
+
+**Covers:** de rechtenvrije demo-covers van Bingr (`bingr-website/assets/img/covers/nl` voor nl-NL en `/en` voor en-US; verzonnen titels, geen echte posters of series). De titels in de voorbeeldgegevens zijn bij het renderen aangepast aan de cover (kopie van `web/`; de app zelf is niet gewijzigd), in NL resp. EN. Geen merknamen van derden op de voorbeeldkaarten, geen Trakt-logo. De scores in het beoordelingenscherm zijn voorbeeldwaarden uit de testgegevens; de demobanner van de testmodus is verborgen. Simulatoropnames kunnen later in dezelfde mappen komen.
+
+**Let op (web):** in de scrollende detailsheet krimpt `.dhero` (hoogte 170px) op de telefoon door flex-shrink; voor de screenshot staat `flex:none`. Dat is niet in de app aangepast.
 
 ## Uploadlijst
 1. App Store Connect > nieuw app-record BingrTrack (`nl.lrvdlinden.bingrtrack`), versie **1.0.0**, build 13.
