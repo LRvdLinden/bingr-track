@@ -10,12 +10,14 @@ object TrackColors {
     val Background = Color(0xFF0D0B0C)
     val OnBackground = Color(0xFFF1E6E7)
     val Secondary = Color(0xFFCDB9BB)
-    val Accent = Color(0xFFFF6A72)
-    val AccentDeep = Color(0xFFC4232D)
-    val AccentSoft = Color(0xFFFFB3B8)
+    val Primary = Color(0xFFE50914)
+    /** Lichter Bingr-rood voor tekst op de donkere achtergrond. */
+    val Accent = Color(0xFFFF2A35)
+    val AccentDeep = Color(0xFFE50914)
+    val AccentSoft = Color(0xFFE50914)
     val NavContainer = Color(0xFF1E1517)
-    val NavIndicator = Color(0xFF5A2A30)
-    val NavSelected = Color(0xFFFFDADC)
+    val NavIndicator = Color(0xFF5C0A10)
+    val NavSelected = Color(0xFFFFFFFF)
     val Menu = Color(0xFF241A1C)
     val Card = Color(0xFF161617)
     val CardDivider = Color(0xFF232326)
@@ -23,8 +25,8 @@ object TrackColors {
 }
 
 private val scheme = darkColorScheme(
-    primary = TrackColors.Accent,
-    onPrimary = Color(0xFF561D23),
+    primary = TrackColors.Primary,
+    onPrimary = Color(0xFFFFFFFF),
     background = TrackColors.Background,
     onBackground = TrackColors.OnBackground,
     surface = TrackColors.Background,
