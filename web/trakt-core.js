@@ -21,7 +21,7 @@
 
   function createEngine(deps) {
     const now = deps.now || (() => Date.now());
-    const timers = deps.timers || {setTimeout, clearTimeout};
+    const timers = deps.timers || {setTimeout: (...a) => setTimeout(...a), clearTimeout: x => clearTimeout(x)}   // los van het object aangeroepen (anders 'Illegal invocation' in de browser);
     const listeners = new Set();
     let session = null;      // {access_token, refresh_token, expiresAt, clientID}
     let needsRelink = false;
@@ -93,13 +93,13 @@
     function refresh() {
       if (refreshing) return refreshing;
       const creds = deps.getClient();
-      if (!session?.refresh_token || !creds?.id || !creds?.secret) { return Promise.resolve(false); }
+      if (!session?.refresh_token || !creds?.id) { return Promise.resolve(false); }   // zonder secret (PKCE) proberen we het zonder client_secret
       const used = session.refresh_token;
       refreshing = (async () => {
         let response;
         try {
           response = await deps.http("https://api.trakt.tv/oauth/token", {refresh_token: used, client_id: creds.id,
-            client_secret: creds.secret, redirect_uri: "urn:ietf:wg:oauth:2.0:oob", grant_type: "refresh_token"}, {}, "POST");
+            ...(creds.secret ? {client_secret: creds.secret} : {}), redirect_uri: deps.redirectURI || "urn:ietf:wg:oauth:2.0:oob", grant_type: "refresh_token"}, {}, "POST");
         } catch { return false; }   // netwerk: sessie blijft, later opnieuw
         if (response.status === 200 && response.data?.access_token) {
           await setSessionQuiet(response.data, creds.id);
