@@ -134,7 +134,7 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
             reply(id, values)
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
-                  ["bingr.online", "trakt.tv", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
+                  ["bingr.online", "trakt.tv", "auth.trakt.tv", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
             if Self.isTraktAuthorize(url) { startTraktAuthorization(url) }
             else { UIApplication.shared.open(url) }
             reply(id, true)
@@ -175,7 +175,7 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
 
     /// De Trakt-aanvraag met PKCE en redirect `bingrtrack://oauth/trakt`
     private static func isTraktAuthorize(_ url: URL) -> Bool {
-        guard url.host == "trakt.tv", url.path == "/oauth/authorize",
+        guard ["trakt.tv", "auth.trakt.tv"].contains(url.host ?? ""), url.path == "/oauth/authorize",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
         return items.first { $0.name == "redirect_uri" }?.value == "bingrtrack://oauth/trakt"
     }

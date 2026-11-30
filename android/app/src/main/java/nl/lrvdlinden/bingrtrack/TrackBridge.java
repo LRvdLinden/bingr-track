@@ -30,7 +30,7 @@ final class TrackBridge {
     interface Trust { boolean ok(); }
 
     private static final String[] OPEN_HOSTS = {
-        "bingr.online", "track.bingr.online", "support.bingr.online", "trakt.tv", "www.imdb.com", "www.themoviedb.org"
+        "bingr.online", "track.bingr.online", "support.bingr.online", "trakt.tv", "auth.trakt.tv", "www.imdb.com", "www.themoviedb.org"
     };
 
     private final Activity activity;
