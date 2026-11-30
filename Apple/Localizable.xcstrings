@@ -1261,72 +1261,72 @@
         }
       }
     },
-    "Koppelen": {
+    "Niet gekoppeld, koppel in Bingr": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link"
+            "value": "Not linked, link in Bingr"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Koppelen"
+            "value": "Niet gekoppeld, koppel in Bingr"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbinden"
+            "value": "Nicht verbunden, in Bingr verbinden"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Associer"
+            "value": "Non associé, associez dans Bingr"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vincular"
+            "value": "No vinculado, vincula en Bingr"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collega"
+            "value": "Non collegato, collega in Bingr"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Associar"
+            "value": "Não associado, associe no Bingr"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bağla"
+            "value": "Bağlı değil, Bingr’de bağlayın"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połącz"
+            "value": "Niepołączono, połącz w Bingr"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ربط"
+            "value": "غير مرتبط، اربط من Bingr"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "关联"
+            "value": "未关联，请在 Bingr 中关联"
           }
         }
       }
@@ -1471,76 +1471,6 @@
         }
       }
     },
-    "Opnieuw koppelen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Link again"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Opnieuw koppelen"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erneut verbinden"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Associer à nouveau"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vincular de nuevo"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ricollega"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Associar novamente"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yeniden bağla"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Połącz ponownie"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إعادة الربط"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "重新关联"
-          }
-        }
-      }
-    },
     "Via Bingr gekoppeld": {
       "localizations": {
         "en": {
@@ -1607,286 +1537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "已通过 Bingr 关联"
-          }
-        }
-      }
-    },
-    "Tik om Trakt te ontkoppelen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to disconnect Trakt"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik om Trakt te ontkoppelen"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tippen, um Trakt zu trennen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez pour dissocier Trakt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca para desvincular Trakt"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tocca per scollegare Trakt"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca para desassociar o Trakt"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trakt bağlantısını kaldırmak için dokun"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dotknij, aby rozłączyć Trakt"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اضغط لإلغاء ربط Trakt"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "轻点取消关联 Trakt"
-          }
-        }
-      }
-    },
-    "Tik om Trakt te koppelen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap to connect Trakt"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tik om Trakt te koppelen"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tippen, um Trakt zu verbinden"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Touchez pour associer Trakt"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca para vincular Trakt"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tocca per collegare Trakt"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Toca para associar o Trakt"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trakt’ı bağlamak için dokun"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dotknij, aby połączyć Trakt"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "اضغط لربط Trakt"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "轻点关联 Trakt"
-          }
-        }
-      }
-    },
-    "Trakt ontkoppelen?": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlink Trakt?"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trakt ontkoppelen?"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trakt trennen?"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dissocier Trakt ?"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "¿Desvincular Trakt?"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scollegare Trakt?"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desassociar o Trakt?"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trakt bağlantısı kaldırılsın mı?"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozłączyć Trakt?"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "هل تريد إلغاء ربط Trakt؟"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "要取消关联 Trakt 吗？"
-          }
-        }
-      }
-    },
-    "Ontkoppelen": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unlink"
-          }
-        },
-        "nl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ontkoppelen"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trennen"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dissocier"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desvincular"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Scollega"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desassociar"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bağlantıyı kaldır"
-          }
-        },
-        "pl": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Rozłącz"
-          }
-        },
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إلغاء الربط"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "取消关联"
           }
         }
       }

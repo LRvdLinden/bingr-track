@@ -1,10 +1,8 @@
 import SwiftUI
 import WebKit
-import CryptoKit
 import CommonCrypto
 import Security
 import LocalAuthentication
-import AuthenticationServices
 
 @main
 struct BingrTrackApp: App {
@@ -19,12 +17,6 @@ struct BingrTrackApp: App {
             RootView(web: bridge.makeWebView())
                 .environmentObject(bridge.shell)
                 .preferredColorScheme(.dark)
-                .onOpenURL { url in
-                    // Terugval voor een redirect die buiten ASWebAuthenticationSession om binnenkomt
-                    if url.scheme == "bingrtrack", url.host == "oauth", url.path == "/trakt" {
-                        bridge.invoke("oauth", [url.absoluteString])
-                    }
-                }
                 .onChange(of: scenePhase) { phase in
                     if phase == .active { bridge.shell.command("state") }
                 }
@@ -37,8 +29,6 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
     private var sharedWebView: WKWebView?
     private let vault = FaceIDVault()
     let shell = ShellModel()
-    private var authSession: ASWebAuthenticationSession?
-    private let presenter = OAuthPresenter()
 
     override init() {
         super.init()
@@ -134,13 +124,9 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
             reply(id, values)
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
-                  ["bingr.online", "trakt.tv", "auth.trakt.tv", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
-            if Self.isTraktAuthorize(url) { startTraktAuthorization(url) }
-            else { UIApplication.shared.open(url) }
+                  ["bingr.online", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
+            UIApplication.shared.open(url)
             reply(id, true)
-        case "pkce":
-            guard let verifier = randomToken(), let state = randomToken() else { fail(id); return }
-            reply(id, ["verifier": verifier, "state": state, "challenge": base64URL(Data(SHA256.hash(data: Data(verifier.utf8))))])
         case "verifyPIN":
             guard let pin = body["pin"] as? String, let hash = body["hash"] as? [String: Any] else { fail(id); return }
             DispatchQueue.global(qos: .userInitiated).async {
@@ -171,39 +157,6 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
         default:
             fail(id)
         }
-    }
-
-    /// De Trakt-aanvraag met PKCE en redirect `bingrtrack://oauth/trakt`
-    private static func isTraktAuthorize(_ url: URL) -> Bool {
-        guard ["trakt.tv", "auth.trakt.tv"].contains(url.host ?? ""), url.path == "/oauth/authorize",
-              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
-        return items.first { $0.name == "redirect_uri" }?.value == "bingrtrack://oauth/trakt"
-    }
-
-    /// Trakt koppelen in een ASWebAuthenticationSession; het antwoord (de redirect) gaat naar `window.oauth` in de webapp.
-    private func startTraktAuthorization(_ url: URL) {
-        authSession?.cancel()
-        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "bingrtrack") { [weak self] callback, _ in
-            DispatchQueue.main.async {
-                self?.authSession = nil
-                if let callback { self?.invoke("oauth", [callback.absoluteString]) }
-            }
-        }
-        session.presentationContextProvider = presenter
-        session.prefersEphemeralWebBrowserSession = false
-        authSession = session
-        if !session.start() { authSession = nil; UIApplication.shared.open(url) }
-    }
-
-    private func randomToken() -> String? {
-        var bytes = [UInt8](repeating: 0, count: 32)
-        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { return nil }
-        return base64URL(Data(bytes))
-    }
-
-    private func base64URL(_ data: Data) -> String {
-        data.base64EncodedString().replacingOccurrences(of: "+", with: "-")
-            .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
     }
 
     private static func verify(_ pin: String, _ hash: [String: Any]) -> Bool {
@@ -265,11 +218,4 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
-}
-
-private final class OAuthPresenter: NSObject, ASWebAuthenticationPresentationContextProviding {
-    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
-        return windows.first { $0.isKeyWindow } ?? windows.first ?? ASPresentationAnchor()
-    }
 }

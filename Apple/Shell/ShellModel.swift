@@ -53,7 +53,6 @@ struct ShellState: Equatable {
     var profiles: [ShellProfile] = []
     var traktStatus: ShellTraktStatus = .unavailable
     var traktUser = ""
-    var traktCanLink = false
     var faceID: Bool?
     var lastSync: Date?
     var pending = 0
@@ -124,7 +123,6 @@ final class ShellModel: ObservableObject {
         if let trakt = body["trakt"] as? [String: Any] {
             next.traktStatus = (trakt["status"] as? String).flatMap(ShellTraktStatus.init) ?? .unavailable
             next.traktUser = Self.text(trakt["username"], 80)
-            next.traktCanLink = trakt["canLink"] as? Bool ?? false
         }
         next.faceID = (body["faceID"] as? [String: Any])?["enabled"] as? Bool
         if let sync = body["sync"] as? [String: Any] {

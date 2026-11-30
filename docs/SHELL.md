@@ -45,7 +45,7 @@ Berichten: `{type:"tab", id}`, `{type:"profileMenu"}` (alleen buiten de schil-kn
 ## Opdrachten van de schil naar de web
 
 `window.shellCommand({cmd, …})`: `state`, `switchProfile` (`id`; vraagt zo nodig de pincode), `chooseProfile` ("Wie kijkt er?"), `logout`,
-`traktLink` (toont alleen de melding hoe je Trakt in Bingr koppelt; geen koppelflow), `sync`, `faceID` (`enable`: false zet het uit).
+`sync`, `faceID` (`enable`: false zet het uit).
 
 **Inlogpoort.** Zonder geldige Bingr-sessie toont de web (ook in de schil) uitsluitend een inlogscherm: geen schermen, geen voorbeeldgegevens en geen
 "Doorgaan zonder account". Er gaan dan geen verzoeken naar Trakt, TMDB of Bingr-titelgegevens. De sessie wordt bij het opstarten en bij het terugkeren naar de app
@@ -62,7 +62,7 @@ in Instellingen een taal of laat de keuze op automatisch (browsertaal; onbekend 
 `Apple/Localizable.xcstrings`, `Apple/InfoPlist.xcstrings` en `android/app/src/main/res/values*/strings.xml` (dezelfde 11 talen); alles wordt gegenereerd uit
 `tools/i18n/` (zie daar) en een test bewaakt dat elke sleutel in elke taal bestaat.
 
-## Brug voor netwerk, PKCE, pincode en kluis
+## Brug voor netwerk, pincode en kluis
 
 Bestaat `native(action, data)` (iOS: `messageHandlers.track`, Android: `window.TrackNative.send(json)`, antwoord via `window.reply(id,{value|error})`),
 dan gebruikt de web die voor: `config` (Bingr-URL, publishable key, Trakt-client-ID, Face ID), `request` (alle verzoeken naar Bingr, api.trakt.tv en auth.trakt.tv; antwoord met `status`, `data` en `headers`, ook `Retry-After` bij 429),
@@ -87,3 +87,5 @@ via `https://auth.trakt.tv` (de rest blijft `https://api.trakt.tv`). Gevolgen vo
 - Vanaf build 12 trekt Track nooit meer een token in (het is ook van Bingr).
 - `sync.error` in de `state`-melding is nu een vertaalde tekst in de taal van de app (geen vaste Nederlandse zin meer).
 - Verwacht de schil een foutcode, dan staat die in de web in `engine.status().errorKey` (relink, dropped, notFound, paused, unreachable); de schil krijgt alleen de tekst.
+
+Schillen (Apple en Android): Instellingen toont voor Trakt alleen de status uit `state.trakt.status`, zonder knop: "Via Bingr gekoppeld" (`bingr`), "Niet gekoppeld, koppel in Bingr" (`unlinked`/`relink`), "Gekoppeld" (`linked`), "Controleren…" (`loading`) of "Niet beschikbaar" (`unavailable`). `open` laat alleen bingr.online, IMDb en TMDB door; `traktLink` wordt door de schillen niet meer gestuurd.
