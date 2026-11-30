@@ -66,7 +66,7 @@
   const dayLong = d => fmt(d, {weekday: "long", day: "numeric", month: "long"});
   const timeOf = iso => fmt(new Date(iso), {hour: "2-digit", minute: "2-digit"});
   const epLetter = () => I.lang === "nl" ? "A" : "E";
-  const epText = (s, n) => L.epLabel(s, n, epLetter());
+  const epText = (s, n) => L.epLabel(s, n, epLetter()).replace(" · ", " • ");
   const units = () => ({d: t("unitD"), h: t("unitH"), m: t("unitM")});
 
   // ---------- kleine DOM-hulp (alleen textContent: geen innerHTML met gegevens) ----------
@@ -89,6 +89,12 @@
     gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
     chev: '<path d="M6 9l6 6 6-6"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>', check: '<path d="M5 12l4 4L19 6"/>',
     close: '<path d="M6 6l12 12M18 6L6 18"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+    filter: '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>', tv: '<rect x="3" y="8" width="18" height="12" rx="2.5"/><path d="M8 3.5L12 8l4-4.5"/>',
+    reel: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="7.3" r="1.4"/><circle cx="12" cy="16.7" r="1.4"/><circle cx="7.3" cy="12" r="1.4"/><circle cx="16.7" cy="12" r="1.4"/>',
+    media: '<rect x="3" y="6" width="18" height="14" rx="3"/><path d="M8 3h8"/><circle cx="12" cy="13" r="2.6"/>',
+    flame: '<path d="M12 3c.6 3.2 4.5 5 4.5 9.6a4.5 4.5 0 0 1-9 0c0-1.7.7-3 1.8-4 .1 1.2.7 2 1.5 2.3C10.2 8.6 11 6 12 3z"/>',
+    clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', library: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16M13 9h3M13 13h3"/>',
+    more: '<circle cx="12" cy="5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="19" r="1.7"/>', up: '<path d="M6 15l6-6 6 6"/>', arrowr: '<path d="M5 12h14M13 6l6 6-6 6"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>'
   };
   function icon(name, size = 24, sw = 2, fill = "none") {
@@ -178,14 +184,15 @@
     for (const e of entries) if (e.isIntersecting) { io.unobserve(e.target); e.target._load?.(); }
   }, {rootMargin: "300px"}) : null;
   /** Poster: verloop met titel; de afbeelding komt er via Bingr overheen zodra hij er is. */
-  function poster(item, cls = "") {
+  function poster(item, cls = "", wide = false) {
     const art = h("div", {class: "art g" + (item.g ?? L.gradIndex(item.title)) + " " + cls}, h("span", {class: "t"}, item.title));
     if (!item.demo && bingr.ok()) {
       art._load = () => posterFor(item).then(p => {
-        if (!p?.poster || !art.isConnected) return;
+        const src = wide ? p?.backdrop || p?.poster : p?.poster;
+        if (!src || !art.isConnected) return;
         const img = h("img", {alt: "", decoding: "async", referrerpolicy: "no-referrer"});
         img.addEventListener("load", () => art.classList.add("has-img"));
-        img.src = p.poster; art.prepend(img);
+        img.src = src; art.prepend(img);
       });
       io ? io.observe(art) : art._load();
     }
@@ -360,9 +367,9 @@
     grid.replaceChildren(...S.profiles.map(p => h("button", {type: "button", class: "pcell", onclick: () => chooseProfile(p, close)}, profileAvatar(p), h("span", null, p.name))));
     grid.querySelector("button")?.focus();
   }
-  function profileButton() {
-    return h("button", {type: "button", class: "profile-btn", "aria-label": t("profileMenu"), "aria-haspopup": "menu", onclick: e => openProfileMenu(e.currentTarget)},
-      h("span", {class: "avatar"}, initialOf(S.profile)), icon("chev", 11, 3.2));
+  function profileButton(side = false) {
+    return h("button", {type: "button", class: "profile-btn" + (side ? " side-prof" : ""), "aria-label": t("profileMenu"), "aria-haspopup": "menu", onclick: e => openProfileMenu(e.currentTarget)},
+      h("span", {class: "avatar"}, initialOf(S.profile)), side ? h("span", {class: "pname"}, (S.profile || localProfile()).name) : null, icon("chev", 11, 3.2));
   }
   function openProfileMenu(anchor) {
     toShell("profileMenu");
@@ -385,8 +392,9 @@
     menu.append(bingr.session ? item(t("logOut"), doLogout, "danger") : item(t("login"), openAccount));
     back.append(menu); layer.append(back);
     const r = anchor.getBoundingClientRect();
-    menu.style.top = Math.round(r.bottom + 8) + "px";
-    menu.style.left = Math.max(12, Math.min(innerWidth - menu.offsetWidth - 12, r.right - menu.offsetWidth)) + "px";
+    const below = r.bottom + 8 + menu.offsetHeight <= innerHeight;
+    menu.style.top = Math.max(8, Math.round(below ? r.bottom + 8 : r.top - menu.offsetHeight - 8)) + "px";
+    menu.style.left = Math.max(12, Math.min(innerWidth - menu.offsetWidth - 12, below ? r.right - menu.offsetWidth : r.left)) + "px";
     back.addEventListener("click", e => { if (e.target === back) close(); });
     document.addEventListener("keydown", onKey);
     menu.querySelector("button,a")?.focus();
@@ -614,7 +622,7 @@
   const progressFill = pct => { const i = h("i"); i.style.width = Math.max(0, Math.min(100, pct)) + "%"; return i; };
 
   function checkButton(en, after) {
-    const b = h("button", {type: "button", class: "check", "aria-pressed": String(data.isSeen(en)), "aria-label": t("markSeen") + ": " + en.show.title + " " + epText(en.season, en.number)}, icon("check", 18, 3));
+    const b = h("button", {type: "button", class: "check", "aria-pressed": String(data.isSeen(en)), "aria-label": t("markSeen") + ": " + en.show.title + (en.movie ? "" : " " + epText(en.season, en.number))}, icon("check", 18, 3));
     b.onclick = ev => {
       ev.stopPropagation();
       if (en.at && Date.parse(en.at) > Date.now()) { toast(t("notAired")); return; }
@@ -625,25 +633,153 @@
     return b;
   }
 
+  // ---------- voorkeuren, indeling en gedeelde onderdelen ----------
+  const pref = {
+    get(k, d) { try { const v = store.get("track.pref." + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { store.set("track.pref." + k, JSON.stringify(v)); }
+  };
+  S.media = ["all", "show", "movie"].includes(pref.get("media", "all")) ? pref.get("media", "all") : "all";
+  Object.assign(S, {sub: "", calSeg: "all", agendaMode: pref.get("agendaMode", "week") === "month" ? "month" : "week", monthAnchor: new Date(), focusSearch: false});
+  const hiddenSecs = () => new Set(pref.get("hidden", []));
+  const isCollapsed = id => pref.get("collapsed", []).includes(id);
+  const wideMQ = window.matchMedia("(min-width:900px)");
+  const sideLayout = () => wideMQ.matches && !shell;
+  const applyLayout = () => { document.documentElement.dataset.layout = sideLayout() ? "side" : "stack"; };
+  applyLayout();
+  const mediaOf = e => (e.movie ? "movie" : e.show?.kind || e.kind);
+  const mediaOK = e => S.media === "all" || mediaOf(e) === S.media;
+  const rt = m => L.runtimeText(m, {h: t("runtimeUnitH"), m: t("runtimeUnitM")});
+  const relLabel = off => off === 0 ? t("relToday") : off === 1 ? t("relTomorrow") : off === 2 ? t("relDayAfter") : off > 2 ? t("relDays", off) : off === -1 ? t("relYesterday") : t("relAgo", -off);
+  const kindLabel = item => item.kind === "movie" ? t("movie") : t("show");
+  const empty = text => h("div", {class: "empty"}, text);
+  const BADGES = {newFinale: ["newFinale", "red"], finale: ["finale", "red"], premiere: ["premiere", "green"], new: ["newBadge", "blue"]};
+  const badgePill = kind => BADGES[kind] ? h("span", {class: "pill dot " + BADGES[kind][1]}, h("i"), t(BADGES[kind][0])) : null;
+
   // ---------- gedeelde onderdelen voor schermen ----------
-  function head({title, eyebrow, tools}) {
-    return h("header", {class: "head"}, eyebrow ? h("div", {class: "eyebrow"}, eyebrow) : null, h("h1", null, title), h("div", {class: "head-r"}, tools, profileButton()));
+  const MEDIA = [["all", "media", "media"], ["show", "series", "tv"], ["movie", "films", "reel"]];
+  function mediaSwitch() {
+    return h("div", {class: "seg", role: "group", "aria-label": t("mediaSwitch")}, MEDIA.map(([id, key, ic]) =>
+      h("button", {type: "button", class: "seg-b", "aria-pressed": String(S.media === id), "aria-label": t(key), onclick: () => { if (S.media === id) return; S.media = id; pref.set("media", id); renderTab(); }},
+        icon(ic, 20, 1.9), h("span", null, t(key)))));
   }
+  /** Bovenbalk: Media | Series | Films links, filterknop en profielknop rechts (de schil tekent de profielknop zelf). */
+  function topBar({title, filter = false, seg = true} = {}) {
+    const right = h("div", {class: "top-r"}, filter ? h("button", {type: "button", class: "tool-btn round", "aria-label": t("filter"), onclick: openFilter}, icon("filter", 18, 2)) : null, sideLayout() ? null : profileButton());
+    return h("header", {class: "top"}, seg ? mediaSwitch() : h("h1", null, title), right);
+  }
+  const switchRow = (label, on, fn) => {
+    const b = h("button", {type: "button", role: "switch", class: "switch-row", "aria-checked": String(on)}, h("span", null, label), h("i", {class: "sw"}));
+    b.onclick = () => { on = !on; b.setAttribute("aria-checked", String(on)); fn(on); };
+    return b;
+  };
+  function openFilter() {
+    let changed = false;
+    const {box} = openSheet(t("filterTitle"), (box, close) => {
+      box.append(sheetHead(t("filterTitle"), close));
+      if (S.tab === "vandaag") {
+        const hidden = hiddenSecs();
+        box.append(h("p", {class: "small"}, t("sections")), ...[["verder", "continueTitle"], ["beginnen", "startWatching"], ["reeks", "showStreak"], ["kalender", "calendar"], ["aanbevolen", "recommended"]].map(([id, key]) =>
+          switchRow(t(key), !hidden.has(id), on => { const set = hiddenSecs(); on ? set.delete(id) : set.add(id); pref.set("hidden", [...set]); changed = true; })));
+      }
+      box.append(switchRow(t("hideSeen"), pref.get("hideSeen", false), on => { pref.set("hideSeen", on); changed = true; }));
+    });
+    box.addEventListener("sheetclose", () => { if (changed) renderTab(); });
+  }
+
+  const skelCards = (kind, n = 5) => h("div", {class: "hrow " + kind}, Array.from({length: n}, () => h("div", {class: "card " + kind + " sk"}, h("div", {class: "skel art"}), h("div", {class: "skel line"}), h("div", {class: "skel line s"}))));
   const skel = (hgt, n = 1) => Array.from({length: n}, () => { const s = h("div", {class: "skel"}); s.style.height = hgt + "px"; return s; });
   function errorBox(e, retry) {
     return h("div", {class: "note"}, h("span", null, e?.relink ? t("relink") : t("loadFailed")), h("button", {type: "button", class: "btn sm", onclick: retry}, t("retry")));
   }
   function demoBanner() {
     if (data.mode() !== "demo") return null;
-    return h("div", {class: "note"}, h("strong", null, t("demoTitle")), h("span", null, t("demoText")), h("button", {type: "button", class: "btn sm", onclick: openTrakt}, t("linkTrakt")));
+    return h("div", {class: "note demo"}, h("strong", null, t("demoTitle")), h("span", null, t("demoText")), h("button", {type: "button", class: "btn sm", onclick: openTrakt}, t("linkTrakt")));
   }
-  function pcard(item, {sub, pct, badge} = {}) {
-    const art = poster(item);
-    if (badge) art.append(h("span", {class: "badge"}, icon("check", 13, 3.4)));
-    const c = h("button", {type: "button", class: "pcard", "aria-label": item.title + (sub ? ", " + sub : ""), onclick: () => openDetail(item)}, art);
-    if (pct != null) c.append(h("div", {class: "bar"}, progressFill(pct)));
-    if (sub) c.append(h("div", {class: "meta"}, sub));
-    return c;
+
+  /** Inklapbare sectie met kop (titel + pijltje), optionele tools en een inklap-chevron. */
+  function shelf({id, title, subtitle, tools, href, kind}) {
+    const collapsed = isCollapsed(id);
+    const body = h("div", {class: "sec-body"});
+    const wrap = h("section", {class: "shelf" + (collapsed ? " collapsed" : ""), id: "sec-" + id, "data-kind": kind || ""});
+    const toggle = h("button", {type: "button", class: "sec-toggle", "aria-expanded": String(!collapsed), "aria-label": (collapsed ? t("expand") : t("collapse")) + ": " + title}, icon("up", 18, 2.4));
+    toggle.onclick = () => {
+      const c = wrap.classList.toggle("collapsed"); const set = new Set(pref.get("collapsed", [])); c ? set.add(id) : set.delete(id); pref.set("collapsed", [...set]);
+      toggle.setAttribute("aria-expanded", String(!c)); toggle.setAttribute("aria-label", (c ? t("expand") : t("collapse")) + ": " + title);
+    };
+    const link = href ? h("a", {class: "sec-link", href}, h("h2", null, title), icon("right", 17, 2.6))
+      : h("button", {type: "button", class: "sec-link", "aria-label": t("seeAll") + ": " + title, onclick: () => wrap.classList.toggle("expanded")}, h("h2", null, title), icon("right", 17, 2.6));
+    const sub = subtitle ? h("small", {class: "sec-sub"}, subtitle) : null;
+    wrap.append(h("div", {class: "sec-head"}, h("div", {class: "sec-ttl"}, h("div", {class: "sec-line"}, link, tools || null), sub), toggle), body);
+    return {el: wrap, setBody: (...nodes) => body.replaceChildren(...nodes.flat().filter(Boolean)), setSub: txt => { if (sub) sub.textContent = txt; }};
+  }
+  /** Horizontale rij kaarten; op desktop met pijlen aan de zijkant. */
+  function hrow(cards, kind) {
+    const row = h("div", {class: "hrow " + kind}, cards);
+    const arrow = dir => h("button", {type: "button", class: "rarr " + (dir < 0 ? "l" : "r"), tabindex: "-1", "aria-label": dir < 0 ? t("scrollLeft") : t("scrollRight"),
+      onclick: () => row.scrollBy({left: dir * row.clientWidth * 0.85, behavior: "smooth"})}, icon(dir < 0 ? "left" : "right", 20, 2.6));
+    return h("div", {class: "rowwrap"}, arrow(-1), row, arrow(1));
+  }
+  /** Laadt een sectie: eerst skeleton, dan de kaarten (of een foutmelding). */
+  function load(sec, kind, promise, rev, render) {
+    sec.setBody(skelCards(kind));
+    promise.then(v => { if (rev === S.rev) sec.setBody(render(v)); }).catch(e => { if (rev === S.rev) sec.setBody(errorBox(e, renderTab)); });
+  }
+
+  // ---------- menu bij een kaart (⋮) ----------
+  function popMenu(anchor, items) {
+    const back = h("div", {class: "menu-back"});
+    const close = () => { back.remove(); document.removeEventListener("keydown", onKey); anchor.focus?.(); };
+    const onKey = e => { if (e.key === "Escape") close(); };
+    const menu = h("div", {class: "menu", role: "menu"});
+    for (const [label, run, url] of items) {
+      menu.append(url ? h("a", {role: "menuitem", class: "m-item", href: url, target: "_blank", rel: "noopener noreferrer", onclick: e => { if (openURL(url)) e.preventDefault(); close(); }}, label)
+        : h("button", {type: "button", role: "menuitem", class: "m-item", onclick: () => { close(); run(); }}, label));
+    }
+    back.append(menu); layer.append(back);
+    const r = anchor.getBoundingClientRect();
+    const top = r.bottom + 6 + menu.offsetHeight > innerHeight ? Math.max(8, r.top - menu.offsetHeight - 6) : r.bottom + 6;
+    menu.style.top = Math.round(top) + "px";
+    menu.style.left = Math.max(12, Math.min(innerWidth - menu.offsetWidth - 12, r.right - menu.offsetWidth)) + "px";
+    back.addEventListener("click", e => { if (e.target === back) close(); });
+    document.addEventListener("keydown", onKey);
+    menu.querySelector("button,a")?.focus();
+  }
+  function cardMenu(item, en) {
+    const inWl = data.inWatchlist(item);
+    const out = [[t("details"), () => openDetail(item)],
+      [inWl ? t("removeWatchlist") : t("addWatchlist"), () => { if (item.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(item); invalidate(); toast(inWl ? t("removeWatchlist") : t("inWatchlist")); renderTab(); }]];
+    const seen = en ? data.isSeen(en) : item.kind === "movie" ? data.movieSeen(item) : null;
+    if (seen != null) out.push([seen ? t("markUnseen") : t("markSeen"), () => {
+      if (en?.at && Date.parse(en.at) > Date.now() && !seen) { toast(t("notAired")); return; }
+      if (item.demo || data.mode() === "demo") demoNote();
+      en ? data.toggleSeen(en) : data.toggleMovieSeen(item); invalidate(); renderTab();
+    }]);
+    out.push([t("openInBingr"), null, bingrURL(item)]);
+    return out;
+  }
+  const kebab = (item, en) => h("button", {type: "button", class: "kebab", "aria-label": t("more") + ": " + item.title, "aria-haspopup": "menu",
+    onclick: e => { e.stopPropagation(); popMenu(e.currentTarget, cardMenu(item, en)); }}, icon("more", 18, 0, "currentColor"));
+
+  /** Kaart: `wide` = liggende still (backdrop), anders staande poster. */
+  function card(o) {
+    const item = o.item, art = poster(item, "", o.wide);
+    if (o.progress > 0) art.append(h("div", {class: "art-bar"}, progressFill(o.progress)));
+    if (o.badge) art.append(h("div", {class: "bdg-abs"}, o.badge));
+    if (o.pills) art.append(o.pills);
+    const open = () => openDetail(item);
+    return h("div", {class: "card " + (o.wide ? "land" : "post"), "data-title": item.title},
+      h("button", {type: "button", class: "card-art", "aria-label": item.title, onclick: open}, art), kebab(item, o.en),
+      h("div", {class: "card-foot"}, h("button", {type: "button", class: "card-txt", onclick: open}, h("b", null, o.title || item.title), o.sub ? h("span", null, o.sub) : null), o.end || null));
+  }
+  function bookmarkBtn(item) {
+    const b = h("button", {type: "button", class: "check mark", "aria-pressed": String(data.inWatchlist(item)), "aria-label": t("addWatchlist") + ": " + item.title});
+    const draw = on => b.replaceChildren(icon(on ? "check" : "plus", 20, 2.6));
+    draw(data.inWatchlist(item));
+    b.onclick = ev => {
+      ev.stopPropagation(); if (item.demo || data.mode() === "demo") demoNote();
+      const on = data.toggleWatchlist(item); invalidate(); b.setAttribute("aria-pressed", String(on)); draw(on); toast(on ? t("inWatchlist") : t("removeWatchlist"));
+    };
+    return b;
   }
   function rowCard(item, {title, sub, time, end, endClass = "", extra, onopen}) {
     const row = h("div", {class: "row"}, poster(item),
@@ -653,184 +789,296 @@
   }
   const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
   const today = () => L.ymd(new Date());
-  async function dayEntries(from, days) {   // lokale dagen: iets ruimer ophalen vanwege tijdzones
-    const rows = await cached("cal" + L.ymd(from) + days, 60000, () => data.calendar(L.addDays(from, -1), days + 2));
+  /** Agenda-items (afleveringen en films) voor lokale dagen; iets ruimer ophalen vanwege tijdzones. */
+  async function dayEntries(from, days) {
+    const rows = await cached("cal" + L.ymd(from) + days, 60000, () => data.calendarAll(L.addDays(from, -1), days + 2));
     const lo = L.ymd(from), hi = L.ymd(L.addDays(from, days - 1));
     return rows.filter(e => { const k = L.ymd(new Date(e.at)); return k >= lo && k <= hi; });
   }
+  const visibleEntries = rows => rows.filter(e => mediaOK(e) && !(pref.get("hideSeen", false) && data.isSeen(e)));
+  const subLine = en => en.movie ? [kindLabel(en.show), en.runtime ? rt(en.runtime) : ""].filter(Boolean).join(" • ") : epText(en.season, en.number) + (en.title ? " - " + en.title : "");
 
-  // ---------- scherm: Vandaag ----------
+  // ---------- scherm: Vandaag (startpagina) ----------
+  function continueCard(c) {
+    const item = c.show, movie = Boolean(c.movie);
+    const pills = h("div", {class: "pills"}, c.runtime ? h("span", {class: "pill"}, rt(c.runtime)) : h("span"),
+      movie ? h("span", {class: "pill"}, t("minLeft", c.leftMin)) : c.leftEps ? h("span", {class: "pill"}, t("leftOver", c.leftEps, rt(c.leftMin))) : h("span"));
+    const en = movie ? {show: item, movie: true, season: 0, number: 0} : {show: item, season: c.season, number: c.number, title: c.title};
+    let el; const end = checkButton(en, on => el.classList.toggle("done", on));
+    el = card({item, en, wide: true, pills, badge: badgePill(c.badge), progress: c.playback ? c.pct : 0, sub: movie ? [kindLabel(item), item.year || ""].filter(Boolean).join(" • ") : epText(c.season, c.number) + (c.title ? " - " + c.title : ""), end});
+    if (data.isSeen(en)) el.classList.add("done");
+    return el;
+  }
+  function startCard(c) {
+    const item = c.show, movie = Boolean(c.movie);
+    const en = movie ? {show: item, movie: true, season: 0, number: 0} : {show: item, season: 1, number: 1};
+    let el; const end = checkButton(en, on => el.classList.toggle("done", on));
+    el = card({item, en, badge: badgePill(c.badge), sub: movie ? (item.runtime ? rt(item.runtime) : String(item.year || "")) : epText(1, 1), end});
+    if (data.isSeen(en)) el.classList.add("done");
+    return el;
+  }
+  function calendarCard(en) {
+    const off = L.dayOffset(en.at), item = en.show;
+    const bd = en.movie ? (off === 0 ? "new" : null) : en.number === 1 ? "premiere" : off === 0 ? "new" : null;
+    const pills = h("div", {class: "pills left"}, h("span", {class: "pill"}, relLabel(off)), badgePill(bd));
+    const end = checkButton(en, () => {});
+    return card({item, en, wide: true, pills, end, sub: !en.movie && en.number === 1 ? t("seasonN", en.season) : subLine(en)});
+  }
+  function streakCard(rows) {
+    const s = L.streak(rows.map(r => r.watchedAt));
+    return h("a", {class: "streak" + (s.count ? " hot" : ""), href: "#lijsten/statistieken", "aria-label": t("streakDays", s.count) + ". " + t("streakOpen")}, icon("flame", 30, 1.7), h("b", null, t("streakDays", s.count)),
+      h("div", {class: "bars", "aria-hidden": "true"}, s.week.map(d => h("i", {class: (d.watched ? "on " : "") + (d.today ? "today" : "")}))), icon("arrowr", 18, 2.2));
+  }
   function pageToday(root, rev) {
-    const live = () => rev === S.rev;
-    root.append(head({eyebrow: cap(fmt(new Date(), {weekday: "long", day: "numeric", month: "long"})), title: t("today")}));
-    const body = h("div", {class: "stack"}, ...skel(220), ...skel(210));
+    const media = S.media, hidden = hiddenSecs();
+    root.append(topBar({filter: true}));
+    const body = h("div", {class: "stack"});
     root.append(body);
-    Promise.all([cached("cont", 60000, () => data.continueList()), dayEntries(startOfToday(), 1)]).then(([cont, todays]) => {
-      if (!live()) return;
-      body.replaceChildren();
-      const bingrLink = en => bingrURL(en.show);
-      if (cont.length) {
-        const c = cont[0];
-        const left = c.playback && c.minutes ? t("minLeft", c.minutes) : t("epsSeen", c.completed, c.aired);
-        const open = () => openDetail(c.show);
-        const link = bingrLink(c);
-        body.append(h("section", {class: "hero"},
-          h("div", {class: "cap cap-m"}, t("continueWatching")),
-          h("div", {class: "hero-main"}, h("button", {type: "button", class: "hero-art", onclick: open, "aria-label": c.show.title}, poster(c.show)),
-            h("div", {class: "hero-txt"}, h("div", {class: "cap cap-d", "aria-hidden": "true"}, t("continueWatching")),
-              h("button", {type: "button", class: "hero-title", onclick: open}, c.show.title),
-              h("div", {class: "hero-sub"}, t("season") + " " + c.season + " · " + t("episode") + " " + c.number, h("span", {class: "sub-d"}, " · " + left)),
-              h("div", {class: "bar"}, progressFill(c.pct)), h("div", {class: "hero-left"}, left),
-              ext(link, {class: "btn btn-d"}, t("continueInBingr")))),
-          ext(link, {class: "btn btn-m"}, t("continueInBingr"))));
-      } else body.append(h("div", {class: "empty"}, t("nothingContinue")));
-      const sec = h("section", {class: "shelf"}, h("div", {class: "sec-head"}, h("h2", null, t("todayOut")), h("a", {href: "#agenda"}, t("agenda"))));
-      if (todays.length) sec.append(h("div", {class: "shelf-row"}, todays.map(en => pcard(en.show, {sub: epText(en.season, en.number), badge: data.isSeen(en)}))));
-      else sec.append(h("div", {class: "empty"}, t("nothingToday")));
-      body.append(sec);
-      if (cont.length > 1) body.append(h("section", {class: "shelf"}, h("div", {class: "sec-head"}, h("h2", null, t("alsoContinue"))),
-        h("div", {class: "shelf-row"}, cont.slice(1).map(c => pcard(c.show, {sub: epText(c.season, c.number), pct: c.pct})))));
-      body.append(demoBanner());
-    }).catch(e => { if (live()) body.replaceChildren(errorBox(e, renderTab)); });
+    if (data.mode() === "demo") body.append(demoBanner());
+    if (!hidden.has("verder")) {
+      const sec = shelf({id: "verder", title: t("continueTitle"), kind: "land"}); body.append(sec.el);
+      load(sec, "land", Promise.all([cached("cont", 60000, () => data.continueList()), cached("contm", 60000, () => data.continueMovies())]), rev, ([a, b]) => {
+        const items = [...(media === "movie" ? [] : a), ...(media === "show" ? [] : b)].sort((x, y) => Date.parse(y.lastAt || 0) - Date.parse(x.lastAt || 0));
+        return items.length ? hrow(items.map(continueCard), "land") : empty(t("nothingContinueShort"));
+      });
+    }
+    if (!hidden.has("beginnen")) {
+      const sec = shelf({id: "beginnen", title: t("startWatching"), kind: "post"}); body.append(sec.el);
+      load(sec, "post", cached("start", 60000, () => data.startList()), rev, rows => {
+        const items = rows.filter(c => media === "all" || mediaOf(c) === media);
+        return items.length ? hrow(items.map(startCard), "post") : empty(t("nothingStart"));
+      });
+    }
+    if (!hidden.has("reeks")) {
+      const holder = h("div", {class: "streak-holder"}, h("div", {class: "skel streak-sk"})); body.append(holder);
+      cached("streak", 120000, () => data.history(200)).then(rows => { if (rev === S.rev) holder.replaceChildren(streakCard(rows)); }).catch(() => { if (rev === S.rev) holder.remove(); });
+    }
+    if (!hidden.has("kalender")) {
+      const segLabel = () => ({all: t("all"), show: t("series"), movie: t("films")}[media === "all" ? S.calSeg : media]);
+      let sec, entries = [];
+      const draw = () => {
+        const seg = media === "all" ? S.calSeg : media;
+        const items = visibleEntries(entries).filter(e => seg === "all" || mediaOf(e) === seg).filter(e => L.dayOffset(e.at) >= 0).slice(0, 40);
+        sec.setSub(segLabel());
+        sec.setBody(items.length ? hrow(items.map(calendarCard), "land") : empty(t("nothingCalendar")));
+      };
+      const tools = media === "all" ? h("div", {class: "seg mini", role: "group", "aria-label": t("calendar")}, [["all", "all", "media"], ["show", "series", "tv"], ["movie", "films", "reel"]].map(([id, key, ic]) =>
+        h("button", {type: "button", class: "seg-b", "aria-pressed": String(S.calSeg === id), "aria-label": t(key), onclick: e => {
+          S.calSeg = id; e.currentTarget.parentNode.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b === e.currentTarget))); draw();
+        }}, icon(ic, 17, 1.9)))) : null;
+      sec = shelf({id: "kalender", title: t("calendar"), href: "#agenda", kind: "land", subtitle: segLabel(), tools}); body.append(sec.el);
+      sec.setBody(skelCards("land"));
+      dayEntries(startOfToday(), 14).then(r => { if (rev !== S.rev) return; entries = r; draw(); }).catch(e => { if (rev === S.rev) sec.setBody(errorBox(e, renderTab)); });
+    }
+    if (!hidden.has("aanbevolen")) {
+      const sec = shelf({id: "aanbevolen", title: t("recommended"), kind: "post"}); body.append(sec.el);
+      load(sec, "post", cached("rec" + media, 300000, () => data.recommended(media)), rev, items => items.length ? hrow(items.map(i =>
+        card({item: i, sub: [i.year || "", kindLabel(i)].filter(Boolean).join(" • "), end: bookmarkBtn(i)})), "post") : empty(t("nothingRecommended")));
+    }
+    scrollToSub();
   }
 
   // ---------- scherm: Agenda ----------
   function pageAgenda(root, rev) {
-    const live = () => rev === S.rev;
-    const tools = [
-      h("button", {type: "button", class: "tool-btn", "aria-label": t("prevWeek"), onclick: () => shiftWeek(-1)}, icon("left", 18, 2.6)),
-      h("button", {type: "button", class: "tool-btn", "aria-label": t("nextWeek"), onclick: () => shiftWeek(1)}, icon("right", 18, 2.6))
-    ];
-    root.append(head({title: t("agenda"), tools}));
-    const strip = h("div", {class: "strip", role: "group", "aria-label": t("agenda")});
-    const list = h("div", {class: "stack"}, ...skel(110, 2));
-    root.append(strip, list);
+    root.append(topBar({filter: true}));
+    const bar = h("div", {class: "cal-bar"}), mid = h("div", {class: "cal-mid"}), list = h("div", {class: "stack"}, ...skel(110, 2));
+    root.append(bar, mid, list);
     let entries = [];
-    function shiftWeek(n) { S.weekStart = L.addDays(S.weekStart, 7 * n); const inWeek = L.weekDays(S.weekStart).map(L.ymd); S.selDay = inWeek.includes(today()) ? today() : inWeek[0]; load(); }
-    function drawStrip(groups) {
-      strip.replaceChildren(...L.weekDays(S.weekStart).map(d => {
-        const k = L.ymd(d);
-        return h("button", {type: "button", class: "day" + (groups.has(k) ? " has" : "") + (k === today() ? " now" : ""), "aria-pressed": String(k === S.selDay), "aria-label": dayLong(d),
-          onclick: () => { S.selDay = k; draw(); list.querySelector('[data-day="' + k + '"]')?.scrollIntoView({behavior: "smooth", block: "start"}); }}, h("small", null, dayShort(d)), h("b", null, d.getDate()));
-      }));
+    const monthMode = () => S.agendaMode === "month";
+    const range = () => monthMode() ? (() => { const g = L.monthGrid(S.monthAnchor); return [g[0], 42]; })() : [S.weekStart, 7];
+    function shift(n) {
+      if (monthMode()) { S.monthAnchor = new Date(S.monthAnchor.getFullYear(), S.monthAnchor.getMonth() + n, 1); const k = L.ymd(new Date()); S.selDay = k.slice(0, 7) === L.ymd(S.monthAnchor).slice(0, 7) ? k : L.ymd(S.monthAnchor); }
+      else { S.weekStart = L.addDays(S.weekStart, 7 * n); const inWeek = L.weekDays(S.weekStart).map(L.ymd); S.selDay = inWeek.includes(today()) ? today() : inWeek[0]; }
+      reload();
+    }
+    function toToday() { S.weekStart = L.startOfWeek(new Date()); S.monthAnchor = new Date(new Date().getFullYear(), new Date().getMonth(), 1); S.selDay = today(); reload(); }
+    function setMode(m) { S.agendaMode = m; pref.set("agendaMode", m); const d = L.parseYmd(S.selDay); S.weekStart = L.startOfWeek(d); S.monthAnchor = new Date(d.getFullYear(), d.getMonth(), 1); reload(); }
+    function drawBar() {
+      const [start] = range();
+      const label = monthMode() ? cap(fmt(S.monthAnchor, {month: "long", year: "numeric"})) : fmt(start, {day: "numeric", month: "short"}) + " – " + fmt(L.addDays(start, 6), {day: "numeric", month: "short", year: "numeric"});
+      bar.replaceChildren(h("h1", {class: "cal-title"}, label),
+        h("div", {class: "cal-tools"},
+          h("button", {type: "button", class: "chip", onclick: toToday}, t("thisWeek")),
+          h("button", {type: "button", class: "tool-btn", "aria-label": t("prevWeek"), onclick: () => shift(-1)}, icon("left", 18, 2.6)),
+          h("button", {type: "button", class: "tool-btn", "aria-label": t("nextWeek"), onclick: () => shift(1)}, icon("right", 18, 2.6)),
+          h("div", {class: "seg mini txt", role: "group", "aria-label": t("agenda")}, [["week", "week"], ["month", "month"]].map(([id, key]) =>
+            h("button", {type: "button", class: "seg-b", "aria-pressed": String(S.agendaMode === id), onclick: () => { if (S.agendaMode !== id) setMode(id); }}, h("span", null, t(key)))))));
+    }
+    function dayRows(items) {
+      return h("div", {class: "rows"}, items.map(en => rowCard(en.show, {sub: subLine(en), time: en.allDay ? kindLabel(en.show) : timeOf(en.at) + (en.show.network ? " • " + en.show.network : en.show.country ? " • " + en.show.country.toUpperCase() : ""), end: checkButton(en, () => {})})));
+    }
+    function dayHead(k) {
+      const d = L.parseYmd(k), off = L.dayOffset(d);
+      return h("div", {class: "dayhead", "data-day": k}, h("span", null, cap(dayLong(d))), Math.abs(off) <= 2 ? h("span", {class: "pill rel"}, relLabel(off)) : null);
     }
     function draw() {
-      const groups = L.groupByDay(entries);
-      drawStrip(groups);
-      list.replaceChildren();
-      const days = L.weekDays(S.weekStart).map(L.ymd).filter(k => groups.has(k) || k === S.selDay);
-      if (!entries.length) list.append(h("div", {class: "empty"}, t("weekEmpty")));
-      for (const k of days) {
-        const d = L.parseYmd(k), items = groups.get(k) || [];
-        list.append(h("div", {class: "dayhead", "data-day": k}, dayLong(d)));
-        if (!items.length) { list.append(h("div", {class: "empty"}, t("noEpisodes"))); continue; }
-        list.append(h("div", {class: "rows"}, items.map(en => rowCard(en.show, {sub: epText(en.season, en.number) + (en.title ? " · " + en.title : ""),
-          time: timeOf(en.at) + (en.show.network ? " · " + en.show.network : en.show.country ? " · " + en.show.country.toUpperCase() : ""), end: checkButton(en, () => {})}))));
+      const rows = visibleEntries(entries), groups = L.groupByDay(rows);
+      mid.replaceChildren(); list.replaceChildren();
+      if (monthMode()) {
+        const grid = L.monthGrid(S.monthAnchor), month = S.monthAnchor.getMonth();
+        const head = L.weekDays(S.weekStart).map(d => h("div", {class: "mh"}, dayShort(d)));
+        const cells = grid.map(d => {
+          const k = L.ymd(d), items = groups.get(k) || [];
+          return h("button", {type: "button", class: "mc" + (d.getMonth() !== month ? " out" : "") + (k === today() ? " now" : "") + (items.length ? " has" : ""), "aria-pressed": String(k === S.selDay), "aria-label": dayLong(d) + (items.length ? ", " + items.length : ""),
+            onclick: () => { S.selDay = k; draw(); }},
+            h("b", null, d.getDate()),
+            h("span", {class: "dots", "aria-hidden": "true"}, items.slice(0, 4).map(e => h("i", {class: e.movie ? "film" : ""}))),
+            items.slice(0, 3).map(e => h("span", {class: "ev " + (e.movie ? "film" : ""), "aria-hidden": "true"}, e.show.title)),
+            items.length > 3 ? h("span", {class: "ev more", "aria-hidden": "true"}, "+" + (items.length - 3)) : null);
+        });
+        mid.append(h("div", {class: "mgrid", role: "group", "aria-label": cap(fmt(S.monthAnchor, {month: "long", year: "numeric"}))}, head, cells));
+        const sel = groups.get(S.selDay) || [];
+        list.append(dayHead(S.selDay), sel.length ? dayRows(sel) : empty(t("noEpisodes")));
+      } else {
+        mid.append(h("div", {class: "strip", role: "group", "aria-label": t("agenda")}, L.weekDays(S.weekStart).map(d => {
+          const k = L.ymd(d);
+          return h("button", {type: "button", class: "day" + (groups.has(k) ? " has" : "") + (k === today() ? " now" : ""), "aria-pressed": String(k === S.selDay), "aria-label": dayLong(d),
+            onclick: () => { S.selDay = k; draw(); list.querySelector('[data-day="' + k + '"]')?.scrollIntoView({behavior: "smooth", block: "start"}); }}, h("small", null, dayShort(d)), h("b", null, d.getDate()));
+        })));
+        const days = L.weekDays(S.weekStart).map(L.ymd).filter(k => groups.has(k) || k === S.selDay);
+        if (!rows.length) list.append(empty(t("weekEmpty")));
+        for (const k of days) { const items = groups.get(k) || []; list.append(dayHead(k), items.length ? dayRows(items) : empty(t("noEpisodes"))); }
       }
       list.append(demoBanner());
     }
-    function load() {
-      drawStrip(new Map()); list.replaceChildren(...skel(110, 2));
-      dayEntries(S.weekStart, 7).then(r => { if (!live()) return; entries = r; draw(); }).catch(e => { if (live()) list.replaceChildren(errorBox(e, load)); });
+    function reload() {
+      drawBar(); mid.replaceChildren(); list.replaceChildren(...skel(110, 2));
+      const [start, n] = range();
+      dayEntries(start, n).then(r => { if (rev !== S.rev) return; entries = r; draw(); }).catch(e => { if (rev === S.rev) list.replaceChildren(errorBox(e, reload)); });
     }
-    load();
+    reload();
   }
 
   // ---------- scherm: Ontdekken ----------
+  const DISC = [["trending", "trending", "trending"], ["uitgaven", "releases", "releases"], ["verwacht", "anticipated", "anticipated"], ["populair", "popular", "popular"]];
+  const discSub = i => [i.year || "", kindLabel(i)].filter(Boolean).join(" • ");
   function pageDiscover(root, rev) {
-    const live = () => rev === S.rev;
-    root.append(head({title: t("discover")}));
+    root.append(topBar());
     const input = h("input", {type: "search", placeholder: t("searchPh"), "aria-label": t("search"), value: S.discQuery, autocomplete: "off", enterkeyhint: "search"});
-    const search = h("form", {class: "search", role: "search", onsubmit: e => e.preventDefault()}, icon("search", 18, 2.2), input);
-    const segs = [["trending", "trending"], ["popular", "popular"], ["movies", "movies"], ["anticipated", "anticipated"]];
-    const chips = h("div", {class: "chips", role: "group"});
-    const results = h("div", {class: "stack"});
-    root.append(search, chips, results);
-    const drawChips = () => chips.replaceChildren(...segs.map(([id, key]) => h("button", {type: "button", class: "chip", "aria-pressed": String(!S.discQuery && S.discSeg === id), onclick: () => { S.discSeg = id; S.discQuery = ""; input.value = ""; drawChips(); load(); }}, t(key))));
+    const hint = h("kbd", {class: "kbd", "aria-hidden": "true"}, /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K");
+    const search = h("form", {class: "search", role: "search", onsubmit: e => e.preventDefault()}, icon("search", 18, 2.2), input, hint);
+    const out = h("div", {class: "stack"});
+    root.append(search, out);
     let timer, seq = 0;
-    input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { S.discQuery = input.value.trim(); drawChips(); load(); }, 350); });
-    function load() {
-      const my = ++seq; results.replaceChildren(h("div", {class: "grid"}, ...skel(0, 0)), ...skel(180, 2));
-      const q = S.discQuery, seg = S.discSeg;
-      cached("disc" + seg + q, 300000, () => data.discover(seg, q)).then(items => {
-        if (!live() || my !== seq) return;
-        results.replaceChildren();
-        if (q) results.append(h("div", {class: "sec-head"}, h("h2", null, t("results"))));
-        if (!items.length) results.append(h("div", {class: "empty"}, t("noResults")));
-        else results.append(h("div", {class: "grid"}, items.map(i => pcard(i, {sub: i.year ? String(i.year) : ""}))));
-        results.append(demoBanner());
-      }).catch(e => { if (live() && my === seq) results.replaceChildren(errorBox(e, load)); });
+    input.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { S.discQuery = input.value.trim(); draw(); }, 350); });
+    function sections() {
+      out.replaceChildren();
+      for (const [id, seg, key] of DISC) {
+        const sec = shelf({id, title: t(key), kind: "post"}); out.append(sec.el);
+        load(sec, "post", cached("sec" + seg + S.media, 300000, () => data.section(seg, S.media)), rev, items => items.length ? hrow(items.slice(0, 40).map(i => card({item: i, sub: discSub(i), end: bookmarkBtn(i)})), "post") : empty(t("noRowItems")));
+      }
+      out.append(demoBanner());
+      scrollToSub();
     }
-    drawChips(); load();
+    function results() {
+      const my = ++seq, q = S.discQuery;
+      out.replaceChildren(h("div", {class: "sec-head plain"}, h("h2", null, t("results"))), skelCards("post", 8));
+      cached("disc" + q, 300000, () => data.discover("trending", q)).then(items => {
+        if (rev !== S.rev || my !== seq) return;
+        const list = items.filter(i => S.media === "all" || i.kind === S.media);
+        out.replaceChildren(h("div", {class: "sec-head plain"}, h("h2", null, t("results"))),
+          list.length ? h("div", {class: "grid"}, list.map(i => card({item: i, sub: discSub(i), end: bookmarkBtn(i)}))) : empty(t("noResults")), demoBanner());
+      }).catch(e => { if (rev === S.rev && my === seq) out.replaceChildren(errorBox(e, results)); });
+    }
+    function draw() { S.discQuery ? results() : sections(); }
+    draw();
+    if (S.focusSearch || S.sub === "zoeken") { S.focusSearch = false; input.focus(); }
   }
 
   // ---------- scherm: Lijsten ----------
+  const LIST_VIEWS = [["kijklijst", "watchlist"], ["slimme-lijsten", "smartLists"], ["mijn-lijsten", "myLists"], ["vind-ik-leuk", "likedLists"], ["gedeeld", "sharedLists"],
+    ["geschiedenis", "history"], ["bibliotheek", "library"], ["beoordelingen", "ratings"], ["statistieken", "stats"]];
   function pageLists(root, rev) {
-    const live = () => rev === S.rev;
-    root.append(head({title: t("lists")}));
-    const segs = [["watchlist", "watchlist"], ["history", "history"], ["ratings", "ratings"], ["stats", "stats"], ["lists", "myLists"]];
-    const chips = h("div", {class: "chips", role: "group"}), out = h("div", {class: "stack"});
+    const view = LIST_VIEWS.some(v => v[0] === S.sub) ? S.sub : "kijklijst";
+    root.append(topBar());
+    const chips = h("div", {class: "chips", role: "group", "aria-label": t("lists")}, LIST_VIEWS.map(([id, key]) => h("a", {class: "chip", href: "#lijsten/" + id, "aria-current": id === view ? "page" : null}, t(key))));
+    const out = h("div", {class: "stack"});
     root.append(chips, out);
-    const drawChips = () => chips.replaceChildren(...segs.map(([id, key]) => h("button", {type: "button", class: "chip", "aria-pressed": String(S.listSeg === id), onclick: () => { S.listSeg = id; S.listOpen = null; drawChips(); load(); }}, t(key))));
-    const fail = e => { if (live()) out.replaceChildren(errorBox(e, load)); };
+    chips.querySelector("[aria-current]")?.scrollIntoView({inline: "center", block: "nearest"});
+    const live = () => rev === S.rev;
+    const fail = e => { if (live()) out.replaceChildren(errorBox(e, run)); };
     const dateText = iso => fmt(new Date(iso), {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
+    const grid = items => h("div", {class: "grid"}, items.map(i => card({item: i, sub: discSub(i), end: bookmarkBtn(i)})));
+    const mf = items => L.byMedia(items, S.media, x => x.kind);
+    function openedList(list, items) {
+      out.replaceChildren(h("div", {class: "sec-head plain"}, h("button", {type: "button", class: "chip", onclick: () => { S.listOpen = null; run(); }}, "‹ " + t("back")), h("h2", null, list.name)),
+        mf(items).length ? grid(mf(items)) : empty(t("emptySmart")));
+    }
     async function viewWatchlist() {
-      const [cont, wl] = await Promise.all([cached("cont", 60000, () => data.continueList()), cached("wl", 30000, () => data.watchlist())]);
-      if (!live()) return;
+      const wl = mf(await cached("wl", 30000, () => data.watchlist())); if (!live()) return;
       out.replaceChildren();
-      if (cont.length) out.append(h("div", {class: "dayhead"}, t("inProgress")), h("div", {class: "rows"}, cont.map(c => rowCard(c.show, {sub: epText(c.season, c.number) + (c.title ? " · " + c.title : ""), extra: h("div", {class: "bar"}, progressFill(c.pct)), end: Math.round(c.pct) + "%"}))));
-      out.append(h("div", {class: "dayhead"}, t("watchlist")));
-      if (!wl.length) out.append(h("div", {class: "empty"}, t("emptyWatchlist")));
-      else {
-        const rows = wl.map(item => {
-          const bar = h("div", {class: "bar"}, progressFill(0)); bar.hidden = true;
-          if (item.kind === "show") data.showProgress(item).then(p => { if (p && p.pct > 0 && bar.isConnected) { bar.hidden = false; bar.replaceChildren(progressFill(p.pct)); } }).catch(() => {});
-          return rowCard(item, {sub: (item.kind === "movie" ? t("movie") : t("show")) + (item.year ? " · " + item.year : ""), extra: bar, end: icon("right", 16, 2.4)});
-        });
-        out.append(h("div", {class: "rows"}, rows));
-      }
+      if (!wl.length) out.append(empty(t("emptyWatchlist")));
+      else out.append(h("div", {class: "rows"}, wl.map(item => {
+        const extra = h("div", {class: "prog"}), bar = h("div", {class: "bar"}, progressFill(0)), txt = h("div", {class: "row-sub"});
+        if (item.kind === "show") {
+          txt.textContent = t("notStarted"); extra.append(bar, txt); bar.hidden = true;
+          data.showProgress(item).then(p => { if (p && p.aired > 0 && extra.isConnected) { bar.hidden = false; bar.replaceChildren(progressFill(p.pct)); txt.textContent = p.completed > 0 ? t("epsOf", p.completed, p.aired) : t("notStarted"); } }).catch(() => {});
+        }
+        return rowCard(item, {sub: [kindLabel(item), item.year || ""].filter(Boolean).join(" • "), extra: item.kind === "show" ? extra : null, end: icon("right", 16, 2.4)});
+      })));
       out.append(demoBanner());
     }
+    async function viewSmart() {
+      if (S.listOpen?.smart) { const list = S.listOpen; openedList({name: t(list.nameKey)}, list.items); return; }
+      const lists = await cached("smart", 30000, () => data.smartLists()); if (!live()) return;
+      const meta = {almost: ["smartAlmost", "smartAlmostText"], fresh: ["smartFresh", "smartFreshText"], movies: ["smartMovies", "smartMoviesText"], top: ["smartTop", "smartTopText"]};
+      out.replaceChildren(h("div", {class: "rows"}, lists.map(l => {
+        const [nameKey, textKey] = meta[l.id], items = mf(l.items);
+        return h("button", {type: "button", class: "row stackrow", onclick: () => { S.listOpen = {smart: true, nameKey, items: l.items}; run(); }},
+          h("div", {class: "minis"}, items.slice(0, 3).map(i => poster(i, "mini")), items.length ? null : h("span", {class: "mini-empty"})),
+          h("div", {class: "row-main"}, h("div", {class: "row-title"}, t(nameKey)), h("div", {class: "row-sub"}, t(textKey)), h("div", {class: "row-time"}, t("items", items.length))), icon("right", 16, 2.4));
+      })), demoBanner());
+    }
+    async function viewMine() {
+      if (S.listOpen && !S.listOpen.smart && S.listOpen.mine) { const open = S.listOpen; const items = await data.listItems(open); if (live()) openedList(open, items); return; }
+      const ls = await cached("lists", 30000, () => data.lists()); if (!live()) return;
+      const name = h("input", {type: "text", placeholder: t("listName"), "aria-label": t("listName"), maxlength: "100"});
+      const form = h("form", {class: "inline-form", onsubmit: async e => { e.preventDefault(); const n = name.value.trim(); if (!n) return; if (data.mode() === "demo") demoNote(); try { await data.createList(n); invalidate(); run(); } catch { toast(t("loadFailed")); } }},
+        name, h("button", {type: "submit", class: "btn sm"}, t("create")));
+      out.replaceChildren(data.mode() === "public" ? empty(t("demoText")) : form,
+        ls.length ? h("div", {class: "rows"}, ls.map(l => h("button", {type: "button", class: "row", onclick: () => { S.listOpen = {...l, mine: true}; run(); }}, h("div", {class: "row-main"}, h("div", {class: "row-title"}, l.name), h("div", {class: "row-sub"}, t("items", l.count))), icon("right", 16, 2.4)))) : empty(t("emptyLists")), demoBanner());
+    }
+    const remoteView = (fetcher, emptyKey) => async () => {
+      if (S.listOpen?.remote) { const open = S.listOpen; const items = await data.listItems(open); if (live()) openedList(open, items); return; }
+      const ls = await fetcher(); if (!live()) return;
+      out.replaceChildren(ls.length ? h("div", {class: "rows"}, ls.map(l => h("button", {type: "button", class: "row", onclick: () => { S.listOpen = l; run(); }},
+        h("div", {class: "row-main"}, h("div", {class: "row-title"}, l.name), h("div", {class: "row-sub"}, [l.by ? t("by", l.by) : "", t("items", l.count)].filter(Boolean).join(" • "))), icon("right", 16, 2.4)))) : empty(t(emptyKey)), demoBanner());
+    };
     async function viewHistory() {
-      const rows = await cached("hist", 30000, () => data.history()); if (!live()) return;
-      out.replaceChildren(rows.length ? h("div", {class: "rows"}, rows.map(r => rowCard(r.item, {sub: r.season ? epText(r.season, r.number) + (r.title ? " · " + r.title : "") : t("movie"), time: dateText(r.watchedAt)}))) : h("div", {class: "empty"}, t("emptyHistory")), demoBanner());
+      const rows = (await cached("hist", 30000, () => data.history())).filter(r => S.media === "all" || r.item.kind === S.media); if (!live()) return;
+      if (!rows.length) { out.replaceChildren(empty(t("emptyHistory")), demoBanner()); return; }
+      const groups = new Map();
+      for (const r of rows) { const k = L.ymd(new Date(r.watchedAt)); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(r); }
+      out.replaceChildren(...[...groups].flatMap(([k, items]) => [h("div", {class: "dayhead"}, h("span", null, cap(dayLong(L.parseYmd(k)))), Math.abs(L.dayOffset(L.parseYmd(k))) <= 1 ? h("span", {class: "pill rel"}, relLabel(L.dayOffset(L.parseYmd(k)))) : null),
+        h("div", {class: "rows"}, items.map(r => rowCard(r.item, {sub: r.season ? epText(r.season, r.number) + (r.title ? " - " + r.title : "") : kindLabel(r.item), time: timeOf(r.watchedAt)})))]), demoBanner());
+    }
+    async function viewLibrary() {
+      const items = mf(await cached("lib", 60000, () => data.library())); if (!live()) return;
+      out.replaceChildren(items.length ? grid(items) : empty(t("emptyLibrary")), demoBanner());
     }
     async function viewRatings() {
-      const rows = await cached("rat", 30000, () => data.ratings()); if (!live()) return;
-      out.replaceChildren(rows.length ? h("div", {class: "rows"}, rows.map(r => rowCard(r.item, {sub: (r.item.kind === "movie" ? t("movie") : t("show")) + (r.item.year ? " · " + r.item.year : ""), end: "★ " + r.rating, endClass: "star"}))) : h("div", {class: "empty"}, t("emptyRatings")), demoBanner());
+      const rows = (await cached("rat", 30000, () => data.ratings())).filter(r => S.media === "all" || r.item.kind === S.media); if (!live()) return;
+      out.replaceChildren(rows.length ? h("div", {class: "rows"}, rows.map(r => rowCard(r.item, {sub: [kindLabel(r.item), r.item.year || ""].filter(Boolean).join(" • "), end: "★ " + r.rating, endClass: "star"}))) : empty(t("emptyRatings")), demoBanner());
     }
     async function viewStats() {
-      const s = await cached("stats", 60000, () => data.stats()); if (!live()) return;
-      if (!s) { out.replaceChildren(h("div", {class: "empty"}, t("demoText")), demoBanner()); return; }
+      const [s, hist] = await Promise.all([cached("stats", 60000, () => data.stats()), cached("streak", 120000, () => data.history(200)).catch(() => [])]); if (!live()) return;
+      if (!s) { out.replaceChildren(empty(t("demoText")), demoBanner()); return; }
       const minutes = (s.movies?.minutes || 0) + (s.episodes?.minutes || 0);
       const num = n => new Intl.NumberFormat(locale()).format(n || 0);
       const tile = (v, l, cls = "") => h("div", {class: "stat " + cls}, h("b", null, v), h("span", null, l));
-      out.replaceChildren(h("div", {class: "stats"}, tile(L.duration(minutes, units()), t("statsHours"), "wide"), tile(num(s.movies?.watched), t("statsMovies")), tile(num(s.shows?.watched), t("statsShows")),
+      out.replaceChildren(streakCard(hist), h("div", {class: "stats"}, tile(L.duration(minutes, units()), t("statsHours"), "wide"), tile(num(s.movies?.watched), t("statsMovies")), tile(num(s.shows?.watched), t("statsShows")),
         tile(num(s.episodes?.watched), t("statsEpisodes")), tile(num(s.ratings?.total), t("statsRatings")), tile(num(s.network?.friends), t("statsFriends"))), demoBanner());
     }
-    async function viewLists() {
-      if (S.listOpen) {
-        const open = S.listOpen, items = await data.listItems(open.id); if (!live()) return;
-        out.replaceChildren(h("div", {class: "sec-head"}, h("button", {type: "button", class: "chip", onclick: () => { S.listOpen = null; load(); }}, "‹ " + t("back")), h("h2", null, open.name)),
-          items.length ? h("div", {class: "grid"}, items.map(i => pcard(i, {sub: i.year ? String(i.year) : ""}))) : h("div", {class: "empty"}, t("emptyWatchlist")));
-        return;
-      }
-      const ls = await cached("lists", 30000, () => data.lists()); if (!live()) return;
-      const name = h("input", {type: "text", placeholder: t("listName"), "aria-label": t("listName"), maxlength: "100"});
-      const form = h("form", {class: "inline-form", onsubmit: async e => { e.preventDefault(); const n = name.value.trim(); if (!n) return; if (data.mode() === "demo") demoNote(); try { await data.createList(n); invalidate(); load(); } catch { toast(t("loadFailed")); } }}, name, h("button", {type: "submit", class: "btn sm"}, t("create")));
-      out.replaceChildren(data.mode() === "public" ? h("div", {class: "empty"}, t("demoText")) : form,
-        ls.length ? h("div", {class: "rows"}, ls.map(l => h("button", {type: "button", class: "row", onclick: () => { S.listOpen = l; load(); }}, h("div", {class: "row-main"}, h("div", {class: "row-title"}, l.name), h("div", {class: "row-sub"}, t("items", l.count))), icon("right", 16, 2.4)))) : h("div", {class: "empty"}, t("emptyLists")), demoBanner());
-    }
-    function load() {
-      out.replaceChildren(...skel(110, 3));
-      ({watchlist: viewWatchlist, history: viewHistory, ratings: viewRatings, stats: viewStats, lists: viewLists}[S.listSeg] || viewWatchlist)().catch(fail);
-    }
-    drawChips(); load();
+    const views = {kijklijst: viewWatchlist, "slimme-lijsten": viewSmart, "mijn-lijsten": viewMine, "vind-ik-leuk": remoteView(() => cached("liked", 60000, () => data.likedLists()), "emptyLiked"),
+      gedeeld: remoteView(() => cached("shared", 60000, () => data.sharedLists()), "emptyShared"), geschiedenis: viewHistory, bibliotheek: viewLibrary, beoordelingen: viewRatings, statistieken: viewStats};
+    function run() { out.replaceChildren(...skel(110, 3)); views[view]().catch(fail); }
+    if (S.listView !== view) { S.listOpen = null; S.listView = view; }
+    run();
   }
 
   // ---------- scherm: Instellingen ----------
   function pageSettings(root) {
-    root.append(head({title: t("settings")}));
+    root.append(topBar({title: t("settings"), seg: false}));
     const bingrRow = h("button", {type: "button", class: "set-row", onclick: openAccount}, h("span", null, t("account")), h("span", null, bingr.session ? t("connected") : t("notConnected")));
     const traktRow = h("button", {type: "button", class: "set-row", onclick: openTrakt}, h("span", null, t("trakt")), h("span", {"data-trakt-value": ""}, traktValue()));
     const syncRow = h("button", {type: "button", class: "set-row", onclick: async () => {
@@ -849,37 +1097,90 @@
     if (data.mode() === "demo") root.append(demoBanner());
   }
 
-  // ---------- chrome: zijbalk, onderbalk, routing ----------
+  // ---------- chrome: zijbalk (desktop), onderbalk (mobiel), routing ----------
+  const SIDE_GROUPS = [
+    ["vandaag", "home", "home", [["verder", "continueTitle"], ["kalender", "calendar"], ["aanbevolen", "recommended"]]],
+    ["ontdekken", "discover", "compass", [["trending", "trending"], ["uitgaven", "releases"], ["verwacht", "anticipated"], ["populair", "popular"]]],
+    ["lijsten", "lists", "list", [["kijklijst", "watchlist"], ["slimme-lijsten", "smartLists"], ["mijn-lijsten", "myLists"], ["vind-ik-leuk", "likedLists"], ["gedeeld", "sharedLists"]]]
+  ];
   function renderChrome() {
+    applyLayout();
     const side = document.getElementById("side"), bar = document.getElementById("tabbar");
-    side.replaceChildren(h("div", {class: "brand"}, h("span", null, "Bingr"), " Track"), ...NAV.map(([id, key]) => h("a", {href: "#" + id, "data-tab": id}, t(key))));
+    if (shell) {   // in de schil tekent de schil zelf de tabbalk en het profiel: de web heeft dan nergens een eigen balk
+      side?.remove(); bar?.remove(); document.querySelector(".tabfade")?.remove();
+      return;
+    }
     side.setAttribute("aria-label", t("nav")); bar.setAttribute("aria-label", t("nav"));
     bar.replaceChildren(...NAV.map(([id, key, ic]) => h("a", {href: "#" + id, "data-tab": id}, icon(ic, 24, 2), h("span", null, t(key)))));
+    if (!sideLayout()) { side.replaceChildren(); markNav(); return; }
+    const sub = (tab, id, key) => h("a", {class: "s-sub", href: "#" + tab + "/" + id, "data-nav": tab + "/" + id}, t(key));
+    const kbd = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K";
+    side.replaceChildren(
+      h("a", {class: "brand", href: "#vandaag", "aria-label": "Bingr Track"}, h("b", null, "BINGR"), h("span", null, "track")),
+      h("a", {class: "s-head s-search", href: "#ontdekken/zoeken", "data-nav": "ontdekken/zoeken"}, icon("search", 20, 2), h("span", null, t("search")), h("kbd", {class: "kbd"}, kbd)),
+      ...SIDE_GROUPS.map(([tab, key, ic, subs]) => h("div", {class: "s-group"}, h("a", {class: "s-head", href: "#" + tab, "data-tab": tab, "data-nav": tab}, icon(ic, 20, 2), h("span", null, t(key))), subs.map(([id, k]) => sub(tab, id, k)))),
+      h("div", {class: "s-spacer"}),
+      h("div", {class: "s-foot"},
+        h("a", {class: "s-head", href: "#agenda", "data-tab": "agenda", "data-nav": "agenda"}, icon("calendar", 20, 2), h("span", null, t("agenda"))),
+        h("a", {class: "s-head", href: "#lijsten/geschiedenis", "data-nav": "lijsten/geschiedenis"}, icon("clock", 20, 2), h("span", null, t("history"))),
+        h("a", {class: "s-head", href: "#lijsten/bibliotheek", "data-nav": "lijsten/bibliotheek"}, icon("library", 20, 2), h("span", null, t("library"))),
+        h("a", {class: "s-head", href: "#instellingen", "data-tab": "instellingen", "data-nav": "instellingen"}, icon("gear", 20, 2), h("span", null, t("settings"))),
+        profileButton(true)));
     markNav();
   }
-  function markNav() { document.querySelectorAll("[data-tab]").forEach(a => a.getAttribute("data-tab") === S.tab ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")); }
+  function markNav() {
+    const cur = S.tab + (S.sub ? "/" + S.sub : "");
+    const bottom = ["lijsten/geschiedenis", "lijsten/bibliotheek"];
+    document.querySelectorAll("[data-tab]").forEach(a => {
+      const own = a.getAttribute("data-nav");
+      const on = a.closest("#tabbar") ? a.getAttribute("data-tab") === S.tab : own === S.tab ? !bottom.includes(cur) && !(cur === "ontdekken/zoeken") : own === cur;
+      on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    });
+    document.querySelectorAll("#side [data-nav]").forEach(a => { if (!a.hasAttribute("data-tab")) a.getAttribute("data-nav") === cur ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  }
   const PAGES = {vandaag: pageToday, agenda: pageAgenda, ontdekken: pageDiscover, lijsten: pageLists, instellingen: pageSettings};
-  const TITLES = {vandaag: "today", agenda: "agenda", ontdekken: "discover", lijsten: "lists", instellingen: "settings"};
+  const TITLES = {vandaag: "home", agenda: "agenda", ontdekken: "discover", lijsten: "lists", instellingen: "settings"};
   function renderTab() {
     const rev = ++S.rev, main = document.getElementById("main");
     const root = h("div", {class: "page page-" + S.tab});
+    const y = window.scrollY;
     main.replaceChildren(root);
     PAGES[S.tab](root, rev);
     document.title = t(TITLES[S.tab]) + " · Bingr Track";
     markNav();
+    if (y && !S.sub) window.scrollTo(0, y);
+  }
+  /** Scrolt naar de sectie van de subroute (bv. #vandaag/kalender, #ontdekken/populair). */
+  function scrollToSub() {
+    if (!S.sub) return;
+    const el = document.getElementById("sec-" + S.sub);
+    if (el) requestAnimationFrame(() => el.scrollIntoView({block: "start", behavior: "smooth"}));
   }
   function route(force) {
-    const id = (location.hash || "#vandaag").slice(1).split("?")[0];
+    const [id, sub = ""] = (location.hash || "#vandaag").slice(1).split("?")[0].split("/");
     const tab = TABS.includes(id) ? id : "vandaag";
-    if (!force && tab === S.tab && S.routed) return;
-    const changed = tab !== S.tab || !S.routed;
-    S.tab = tab; S.routed = true;
-    renderTab(); window.scrollTo(0, 0);
+    if (!force && tab === S.tab && S.routed && sub === S.sub) return;
+    const changed = tab !== S.tab || !S.routed, onlySub = !changed && S.routed;
+    S.tab = tab; S.sub = sub; S.routed = true;
+    if (onlySub && tab === "vandaag") { markNav(); scrollToSub(); return; }
+    if (onlySub && tab === "ontdekken") { markNav(); if (sub === "zoeken") document.querySelector(".search input")?.focus(); else scrollToSub(); return; }
+    renderTab(); if (!sub) window.scrollTo(0, 0);
     if (changed) toShell("tab", {id: tab});
   }
   window.addEventListener("hashchange", () => route());
   window.addEventListener("online", () => { invalidate(); if (engine.linked()) void engine.tick(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden && engine.linked()) void engine.tick(); });
+  wideMQ.addEventListener?.("change", () => { renderChrome(); if (S.routed) renderTab(); });
+  // zoeken: ⌘K / Ctrl+K en "/" (buiten invoervelden)
+  function goSearch() {
+    if (S.tab === "ontdekken") { const i = document.querySelector(".search input"); if (i) { i.focus(); i.select?.(); return; } }
+    S.focusSearch = true; location.hash = "#ontdekken/zoeken";
+  }
+  document.addEventListener("keydown", e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || "") || e.target?.isContentEditable;
+    if (document.querySelector(".sheet-back,.picker")) return;
+    if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); goSearch(); }
+  });
   // API voor de schil (zie docs/SHELL.md)
   window.BingrTrack = {
     setTab(id) { if (TABS.includes(id)) location.hash = "#" + id; },
@@ -901,7 +1202,7 @@
       } catch { /* zonder schil-configuratie: standaardwaarden */ }
     }
     renderChrome();
-    S.tab = TABS.includes((location.hash || "").slice(1)) ? location.hash.slice(1) : "vandaag";
+    { const [id, sub = ""] = (location.hash || "").slice(1).split("?")[0].split("/"); S.tab = TABS.includes(id) ? id : "vandaag"; S.sub = sub; }
     if (!bingr.session && faceID.enabled && hasBridge()) { try { const tok = await native("readFaceID"); if (tok) await bingr.restore(tok); } catch { /* geen Face ID */ } }
     await loadProfiles();
     let start = null;

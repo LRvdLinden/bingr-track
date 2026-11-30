@@ -75,3 +75,58 @@ test("config.js: versie en build gelijk aan TrackVersion.xcconfig", () => {
   assert.ok(cfg.includes('version: "' + x.TRACK_VERSION + '"'), "version in web/config.js");
   assert.ok(cfg.includes('build: "' + x.TRACK_BUILD + '"'), "build in web/config.js: ophogen samen met TrackVersion.xcconfig");
 });
+
+test("runtime in Trakt-stijl", () => {
+  const u = {h: "u", m: "m"};
+  assert.equal(L.runtimeText(46, u), "46 m"); assert.equal(L.runtimeText(110, u), "1 u, 50 m"); assert.equal(L.runtimeText(120, u), "2 u"); assert.equal(L.runtimeText(0, u), "0 m");
+});
+
+test("kijkreeks telt opeenvolgende dagen, ook als vandaag nog leeg is", () => {
+  const now = new Date(2026, 10, 30, 12), day = n => new Date(2026, 10, 30 + n, 20);
+  assert.equal(L.streak([day(0), day(-1), day(-2), day(-4)], now).count, 3);
+  assert.equal(L.streak([day(-1), day(-2)], now).count, 2);
+  assert.equal(L.streak([day(-3)], now).count, 0);
+  const s = L.streak([day(0), day(-2)], now);
+  assert.equal(s.week.length, 7); assert.equal(s.week[6].today, true); assert.deepEqual(s.week.map(d => d.watched), [false, false, false, false, true, false, true]);
+});
+
+test("relatieve dagen en maandraster", () => {
+  const now = new Date(2026, 10, 30, 23, 30);
+  assert.equal(L.dayOffset(new Date(2026, 11, 1, 0, 5), now), 1); assert.equal(L.dayOffset(new Date(2026, 11, 3, 9), now), 3); assert.equal(L.dayOffset(new Date(2026, 10, 29), now), -1);
+  const g = L.monthGrid(new Date(2026, 11, 15));
+  assert.equal(g.length, 42); assert.equal(L.ymd(g[0]), "2026-11-30"); assert.equal(g[0].getDay(), 1);
+});
+
+test("badges bij afleveringen", () => {
+  const now = new Date("2026-11-30T12:00:00Z"), ago = d => new Date(now - d * 86400000).toISOString();
+  assert.equal(L.episodeBadge({type: "season_finale", firstAired: ago(1), number: 8}, now), "newFinale");
+  assert.equal(L.episodeBadge({type: "season_finale", firstAired: ago(40), number: 8}, now), "finale");
+  assert.equal(L.episodeBadge({type: "mid_season_finale", firstAired: ago(40), number: 5}, now), null);
+  assert.equal(L.episodeBadge({firstAired: ago(2), number: 3}, now), "new");
+  assert.equal(L.episodeBadge({firstAired: ago(2), number: 1}, now), "premiere");
+  assert.equal(L.episodeBadge({firstAired: ago(30), number: 4}, now), null);
+});
+
+test("mediafilter, afwisselen en ontdubbelen", () => {
+  const items = [{kind: "show", title: "a"}, {kind: "movie", title: "b"}, {kind: "show", title: "c"}];
+  assert.deepEqual(L.byMedia(items, "show").map(x => x.title), ["a", "c"]); assert.equal(L.byMedia(items, "all").length, 3); assert.deepEqual(L.byMedia(items, "movie").map(x => x.title), ["b"]);
+  assert.deepEqual(L.interleave([1, 2, 3], ["a"]), [1, "a", 2, 3]);
+  assert.equal(L.unique([{kind: "show", title: "a"}, {kind: "show", title: "a"}, {kind: "movie", title: "a"}]).length, 2);
+});
+
+test("voorbeeldgegevens: verder kijken, kijklijst en agenda met films", async () => {
+  const data = D.create({engine: {linked: () => false, isWatched: () => false}, clientID: () => ""});
+  const cont = await data.continueList();
+  assert.ok(cont.length >= 4 && cont.every(c => c.leftEps >= 1 && c.leftMin > 0 && c.runtime > 0));
+  assert.ok(cont.some(c => c.badge === "newFinale"));
+  const start = await data.startList();
+  assert.ok(start.some(s => s.movie) && start.some(s => !s.movie && s.number === 1));
+  assert.ok(!start.some(s => cont.some(c => c.show.title === s.show.title)), "begonnen series staan niet bij Beginnen met kijken");
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const cal = await data.calendarAll(today, 28);
+  assert.ok(cal.some(e => e.movie) && cal.some(e => !e.movie));
+  for (const seg of ["trending", "releases", "anticipated", "popular"]) assert.ok((await data.section(seg, "movie")).every(x => x.kind === "movie"));
+  assert.ok((await data.section("trending", "all")).some(x => x.kind === "movie"));
+  assert.equal((await data.smartLists()).length, 4);
+  assert.ok((await data.likedLists()).length && (await data.sharedLists()).length && (await data.library()).length);
+});

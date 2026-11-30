@@ -37,7 +37,21 @@
     openInBingr: "Open in Bingr", nextEpisode: "Volgende aflevering", nothingNext: "Geen nieuwe aflevering om te kijken.", overviewMissing: "Geen beschrijving beschikbaar.", loading: "Laden…",
     loadFailed: "Laden mislukt. Controleer je verbinding.", retry: "Opnieuw proberen", offline: "Je bent offline. Je ziet de laatst opgehaalde gegevens.",
     movie: "Film", show: "Serie", ratingOf: "Je beoordeling", clearRating: "Beoordeling wissen", minutes: "min", shellNotice: "",
-    continueGuest: "Doorgaan zonder account", notAired: "Deze aflevering is nog niet uitgekomen.", syncFailed: "Synchroniseren is niet gelukt.", syncDone: "Gesynchroniseerd.", demoBadge: "Voorbeeld"
+    continueGuest: "Doorgaan zonder account", notAired: "Deze aflevering is nog niet uitgekomen.", syncFailed: "Synchroniseren is niet gelukt.", syncDone: "Gesynchroniseerd.", demoBadge: "Voorbeeld",
+    media: "Media", series: "Series", films: "Films", filter: "Filter", home: "Startpagina", startWatching: "Beginnen met kijken", calendar: "Kalender", recommended: "Aanbevolen",
+    continueTitle: "Verder kijken", all: "Alles", collapse: "Sectie inklappen", expand: "Sectie uitklappen", seeAll: "Alles tonen", seeLess: "Minder tonen", mediaSwitch: "Soort titels",
+    leftOver: (n, time) => n + " over • " + time, runtimeUnitH: "u", runtimeUnitM: "m", newFinale: "Nieuwe finale", finale: "Finale", newBadge: "Nieuw", premiere: "Première",
+    seasonN: n => "Seizoen " + n, relToday: "Vandaag", relTomorrow: "Morgen", relDayAfter: "Overmorgen", relDays: n => "Over " + n + " dagen", relAgo: n => n + " dagen geleden", relYesterday: "Gisteren",
+    streakDays: n => n + "-daagse reeks", streakOpen: "Statistieken openen", more: "Meer acties", details: "Details", removeWatchlist: "Van kijklijst halen",
+    nothingContinueShort: "Niets om verder te kijken. Begin met een serie of film.", nothingStart: "Je kijklijst heeft niets nieuws om mee te beginnen.", nothingCalendar: "Geen afleveringen of films in de komende weken.", nothingRecommended: "Nog geen aanbevelingen.",
+    filterTitle: "Filter", sections: "Secties op de startpagina", hideSeen: "Gezien verbergen", showStreak: "Kijkreeks",
+    week: "Week", month: "Maand", agendaTitle: "Kalender", episodesOut: "Afleveringen en films", movieOut: "Film",
+    release: "Uitgaven", releases: "Uitgaven", searchHint: "Zoek op titel", searchKey: "⌘K", clearSearch: "Zoekopdracht wissen",
+    smartLists: "Slimme lijsten", likedLists: "Vind ik leuk", sharedLists: "Gedeeld", library: "Bibliotheek", libraryText: "Wat je in je verzameling hebt",
+    smartAlmost: "Bijna klaar", smartAlmostText: "Series die je bijna uit hebt", smartFresh: "Nog niet begonnen", smartFreshText: "Series in je kijklijst zonder kijkmoment", smartMovies: "Films om te kijken", smartMoviesText: "Films uit je kijklijst", smartTop: "Hoog beoordeeld", smartTopText: "Je beoordelingen van 8 of hoger",
+    by: n => "door " + n, emptyLiked: "Je hebt nog geen lijsten leuk gevonden.", emptyShared: "Er zijn geen lijsten met je gedeeld.", emptyLibrary: "Je bibliotheek is leeg.", emptySmart: "Hier staat nu niets.",
+    epsOf: (a, b) => a + " van " + b + " afleveringen", notStarted: "Nog niet begonnen", search2: "Zoeken", groupLists: "Lijsten", profile: "Profiel", noRowItems: "Niets om te tonen.", scrollLeft: "Naar links", scrollRight: "Naar rechts",
+    linkHint: "Koppel Trakt voor je eigen gegevens", sampleBadge: "Voorbeeld"
   };
   const en = {
     today: "Today", agenda: "Calendar", discover: "Discover", lists: "Lists", settings: "Settings",
@@ -75,7 +89,21 @@
     openInBingr: "Open in Bingr", nextEpisode: "Next episode", nothingNext: "No new episode to watch.", overviewMissing: "No description available.", loading: "Loading…",
     loadFailed: "Loading failed. Check your connection.", retry: "Try again", offline: "You are offline. You see the last loaded data.",
     movie: "Movie", show: "Show", ratingOf: "Your rating", clearRating: "Clear rating", minutes: "min", shellNotice: "",
-    continueGuest: "Continue without an account", notAired: "This episode has not aired yet.", syncFailed: "Sync failed.", syncDone: "Synced.", demoBadge: "Sample"
+    continueGuest: "Continue without an account", notAired: "This episode has not aired yet.", syncFailed: "Sync failed.", syncDone: "Synced.", demoBadge: "Sample",
+    media: "Media", series: "Shows", films: "Movies", filter: "Filter", home: "Home", startWatching: "Start watching", calendar: "Calendar", recommended: "Recommended",
+    continueTitle: "Continue watching", all: "All", collapse: "Collapse section", expand: "Expand section", seeAll: "Show all", seeLess: "Show less", mediaSwitch: "Type of titles",
+    leftOver: (n, time) => n + " left • " + time, runtimeUnitH: "h", runtimeUnitM: "m", newFinale: "New finale", finale: "Finale", newBadge: "New", premiere: "Premiere",
+    seasonN: n => "Season " + n, relToday: "Today", relTomorrow: "Tomorrow", relDayAfter: "In 2 days", relDays: n => "In " + n + " days", relAgo: n => n + " days ago", relYesterday: "Yesterday",
+    streakDays: n => n + "-day streak", streakOpen: "Open statistics", more: "More actions", details: "Details", removeWatchlist: "Remove from watchlist",
+    nothingContinueShort: "Nothing to continue. Start a show or movie.", nothingStart: "Your watchlist has nothing new to start.", nothingCalendar: "No episodes or movies in the coming weeks.", nothingRecommended: "No recommendations yet.",
+    filterTitle: "Filter", sections: "Sections on the home page", hideSeen: "Hide watched", showStreak: "Watch streak",
+    week: "Week", month: "Month", agendaTitle: "Calendar", episodesOut: "Episodes and movies", movieOut: "Movie",
+    release: "Releases", releases: "Releases", searchHint: "Search by title", searchKey: "⌘K", clearSearch: "Clear search",
+    smartLists: "Smart lists", likedLists: "Liked", sharedLists: "Shared", library: "Library", libraryText: "What is in your collection",
+    smartAlmost: "Almost finished", smartAlmostText: "Shows you are nearly done with", smartFresh: "Not started", smartFreshText: "Watchlist shows you have not watched yet", smartMovies: "Movies to watch", smartMoviesText: "Movies from your watchlist", smartTop: "Highly rated", smartTopText: "Your ratings of 8 or higher",
+    by: n => "by " + n, emptyLiked: "You have not liked any lists yet.", emptyShared: "No lists have been shared with you.", emptyLibrary: "Your library is empty.", emptySmart: "Nothing here right now.",
+    epsOf: (a, b) => a + " of " + b + " episodes", notStarted: "Not started", search2: "Search", groupLists: "Lists", profile: "Profile", noRowItems: "Nothing to show.", scrollLeft: "Scroll left", scrollRight: "Scroll right",
+    linkHint: "Link Trakt for your own data", sampleBadge: "Sample"
   };
   const tables = {nl, en};
   let lang = "nl";

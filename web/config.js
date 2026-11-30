@@ -6,5 +6,5 @@ window.TRACK_CONFIG = {
   supabaseKey: "sb_publishable_lpIup6Omq5kW2k3oICGZ4g_HPGac5A3",
   siteUrl: "https://track.bingr.online/",
   version: "1.0.0",
-  build: "8"
+  build: "9"
 };
