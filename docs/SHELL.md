@@ -71,9 +71,9 @@ dan gebruikt de web die voor: `config` (Bingr-URL, publishable key, Trakt-client
 
 ## Trakt koppelen (OAuth met PKCE)
 
-- Browser: redirect-URI `https://track.bingr.online/`; de web leidt zelf door naar trakt.tv en verwerkt `?code=&state=` bij terugkeer.
+- Browser: redirect-URI `https://track.bingr.online/`; de web leidt zelf door naar de autorisatiehost (trakt.tv of auth.trakt.tv) en verwerkt `?code=&state=` bij terugkeer.
 - Schil: redirect-URI `bingrtrack://oauth/trakt`. De web vraagt `pkce`, slaat verifier en state op en vraagt `open` met de autorisatie-URL.
-  De schil opent die in een browsersessie (`ASWebAuthenticationSession` / Custom Tab) en geeft de terugkeer-URL door met
+  De schil opent die in een browsersessie (`ASWebAuthenticationSession` / Custom Tab; hosts `trakt.tv` en `auth.trakt.tv` zijn toegestaan, andere links buiten bingr.online, Trakt, IMDb en TMDB worden geweigerd) en geeft de terugkeer-URL door met
   `window.oauth(url)` (alias van `window.bingrTrackOAuth(url)`, geeft een Promise<boolean>). De web controleert `state`, wisselt de code in met de verifier en meldt de nieuwe state.
 - Beide redirect-URI's moeten bij de Trakt-app staan. Het client-ID komt uit `config.js` (`TRACK_TRAKT_CLIENT_ID`, publiek) of uit de schil-`config`.
   Zonder client-ID toont de app (na het inloggen) een instructie; met een Bingr-login koppelt hij via een apparaatcode.
