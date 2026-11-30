@@ -1,7 +1,6 @@
 package nl.lrvdlinden.bingrtrack
 
 import android.annotation.SuppressLint
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
@@ -24,22 +23,14 @@ import org.json.JSONObject
 /**
  * De WebView met de Track-webapp (https://track.bingr.online/?shell=android) en alles wat daarbij hoort:
  * veilige instellingen, alleen die ene herkomst, de bruggen window.BingrAndroid (schil) en window.TrackNative
- * (netwerk, PKCE, Trakt-kluis) en het doorgeven van Trakt-redirects.
+ * (netwerk, pincode, Trakt-kluis).
  */
 class WebHost(private val activity: ComponentActivity) {
     companion object {
         const val TRUSTED_HOST = "track.bingr.online"
-        private const val OAUTH_SCHEME = "bingrtrack"
 
         fun isTrusted(uri: Uri?): Boolean =
             uri != null && uri.scheme == "https" && uri.host == TRUSTED_HOST && uri.port == -1
-
-        /** Alleen bingrtrack://oauth/trakt?... komt door als Trakt-redirect. */
-        fun oauthUrl(intent: Intent?): String? {
-            val data = intent?.data ?: return null
-            return if (intent.action == Intent.ACTION_VIEW && data.scheme == OAUTH_SCHEME && data.host == "oauth" && data.path == "/trakt")
-                data.toString() else null
-        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -53,7 +44,6 @@ class WebHost(private val activity: ComponentActivity) {
     var failed by mutableStateOf(false)
         private set
 
-    private var pendingOAuth: String? = null
     private var tabbarDp = 0f
 
     private val trackBridge: TrackBridge
@@ -119,14 +109,6 @@ class WebHost(private val activity: ComponentActivity) {
         evaluate("window.shellCommand&&window.shellCommand(${body})")
     }
 
-    fun oauth(url: String) {
-        if (loaded && trusted) deliverOAuth(url) else pendingOAuth = url
-    }
-
-    private fun deliverOAuth(url: String) {
-        evaluate("window.oauth&&window.oauth(${JSONObject.quote(url)})")
-    }
-
     /** CSS-variabelen voor de webapp: ruimte voor onderbalk en profielknop (CSS-pixels = dp). */
     fun setMetrics(tabbarDp: Float) {
         this.tabbarDp = tabbarDp
@@ -172,7 +154,6 @@ class WebHost(private val activity: ComponentActivity) {
             if (failed || !trusted) return
             loaded = true
             injectMetrics()
-            pendingOAuth?.let { pendingOAuth = null; deliverOAuth(it) }
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {

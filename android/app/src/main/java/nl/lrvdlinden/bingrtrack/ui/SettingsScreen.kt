@@ -65,7 +65,6 @@ fun SettingsScreen(bottomInset: Dp, actions: SettingsActions) {
         AccountScreen(bottomInset, actions)
         return
     }
-    var confirmUnlink by remember { mutableStateOf(false) }
     Column(
         Modifier.fillMaxSize().background(TrackColors.Background).statusBarsPadding()
             .verticalScroll(rememberScrollState())
@@ -79,14 +78,7 @@ fun SettingsScreen(bottomInset: Dp, actions: SettingsActions) {
                 stringResource(if (ShellState.signedIn) R.string.status_connected else R.string.status_signed_out)
             ) { ShellState.accountOpen = true }
             SettingsDivider()
-            Row1(stringResource(R.string.row_trakt), traktValue(), valueColor = if (traktActionable()) TrackColors.Accent else TrackColors.CardValue) {
-                when (ShellState.traktStatus) {
-                    TraktStatus.LINKED -> confirmUnlink = true
-                    TraktStatus.RELINK -> actions.command("traktLink")
-                    TraktStatus.UNLINKED -> if (ShellState.traktCanLink) actions.command("traktLink")
-                    else -> Unit
-                }
-            }
+            Row1(stringResource(R.string.row_trakt), traktValue())
             SettingsDivider()
             Row1(stringResource(R.string.row_sync), syncText(), enabled = ShellState.signedIn) { actions.command("sync") }
         }
@@ -101,22 +93,6 @@ fun SettingsScreen(bottomInset: Dp, actions: SettingsActions) {
             SettingsDivider()
             Row1(stringResource(R.string.row_version), "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         }
-    }
-
-    if (confirmUnlink) {
-        AlertDialog(
-            onDismissRequest = { confirmUnlink = false },
-            containerColor = TrackColors.Menu,
-            title = { Text(stringResource(R.string.unlink_title), color = Color.White, fontSize = 18.sp) },
-            confirmButton = {
-                TextButton(onClick = { confirmUnlink = false; actions.command("traktUnlink") }) {
-                    Text(stringResource(R.string.unlink), color = TrackColors.Accent)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmUnlink = false }) { Text(stringResource(R.string.cancel), color = TrackColors.Secondary) }
-            }
-        )
     }
 }
 
@@ -185,19 +161,12 @@ private fun Header(title: String) {
 private fun traktValue(): String = stringResource(
     when (ShellState.traktStatus) {
         TraktStatus.LOADING -> R.string.trakt_checking
-        TraktStatus.UNLINKED -> if (ShellState.traktCanLink) R.string.trakt_link else R.string.trakt_unavailable
+        TraktStatus.UNLINKED, TraktStatus.RELINK -> R.string.trakt_not_linked
         TraktStatus.LINKED -> R.string.trakt_linked
-        TraktStatus.RELINK -> R.string.trakt_relink
         TraktStatus.BINGR -> R.string.trakt_via_bingr
         TraktStatus.UNAVAILABLE -> R.string.trakt_unavailable
     }
 )
-
-private fun traktActionable(): Boolean = when (ShellState.traktStatus) {
-    TraktStatus.LINKED, TraktStatus.RELINK -> true
-    TraktStatus.UNLINKED -> ShellState.traktCanLink
-    else -> false
-}
 
 @Composable
 private fun syncText(): String {

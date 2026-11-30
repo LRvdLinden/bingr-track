@@ -56,7 +56,6 @@ object ShellState {
     var profile by mutableStateOf<ShellProfile?>(null)
     var profiles by mutableStateOf<List<ShellProfile>>(emptyList())
     var traktStatus by mutableStateOf(TraktStatus.UNAVAILABLE)
-    var traktCanLink by mutableStateOf(false)
     var lastSync by mutableStateOf(0L)
     var pending by mutableStateOf(0)
     var syncError by mutableStateOf("")
@@ -93,7 +92,6 @@ object ShellState {
         profiles = list
         val trakt = body.optJSONObject("trakt")
         traktStatus = TraktStatus.parse(trakt?.optString("status"))
-        traktCanLink = trakt?.optBoolean("canLink", false) ?: false
         val sync = body.optJSONObject("sync")
         lastSync = sync?.optLong("lastSync", 0L)?.coerceAtLeast(0L) ?: 0L
         pending = (sync?.optInt("pending", 0) ?: 0).coerceIn(0, 10_000)

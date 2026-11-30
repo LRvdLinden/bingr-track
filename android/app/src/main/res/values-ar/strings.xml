@@ -24,13 +24,10 @@
     <string name="status_connected">متصل</string>
     <string name="status_signed_out">لم يتم تسجيل الدخول</string>
     <string name="trakt_checking">جارٍ التحقق…</string>
-    <string name="trakt_link">ربط</string>
+    <string name="trakt_not_linked">غير مرتبط، اربط من Bingr</string>
     <string name="trakt_unavailable">غير متاح</string>
     <string name="trakt_linked">مرتبط</string>
-    <string name="trakt_relink">إعادة الربط</string>
     <string name="trakt_via_bingr">مرتبط عبر Bingr</string>
-    <string name="unlink_title">هل تريد إلغاء ربط Trakt؟</string>
-    <string name="unlink">إلغاء الربط</string>
     <string name="sync_never">ليس بعد</string>
     <string name="sync_just_now">الآن</string>
     <string name="sync_pending">قيد الانتظار: %d</string>
