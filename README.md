@@ -9,13 +9,13 @@ Voor de kalender, kijkgeschiedenis en watchlist van Trakt gebruikt Track optione
 De publieke Bingr-configuratie staat ingesteld. GitHub Actions-variabelen `BINGR_SUPABASE_URL` en `BINGR_SUPABASE_PUBLISHABLE_KEY` kunnen die waarden overschrijven. Stel `TRACK_TRAKT_CLIENT_ID` in voor Trakt. De bestaande Bingr-app en Supabase-configuratie krijgen hiervoor geen wijzigingen.
 
 - Apple: installeer XcodeGen, voer `xcodegen generate` uit en open `BingrTrack.xcodeproj`. Vul voor een lokale build `Config.local.xcconfig` met dezelfde waarden als de buildvariabelen of gebruik de geconfigureerde ZIP uit Actions. Kies je Apple Developer Team voor installatie op een echt toestel.
-- Android: bouw vanuit `android/` met Gradle 8.13, JDK 17 en Android SDK 35, via `gradle assembleDebug`. De GitHub Actions-workflow levert een installeerbare debug-APK op. Bij lokaal bouwen leest Gradle de drie openbare configuratiewaarden uit de omgeving.
+- Android: bouw vanuit `android/` met Gradle 8.13, JDK 17 en Android SDK 35, via `gradle assembleRelease` (unittests: `gradle testDebugUnitTest`). De app is native Kotlin met Jetpack Compose en Material 3 (minSdk 26, `nl.lrvdlinden.bingrtrack`): onderbalk, profielmenu en het tabblad Instellingen zijn native, de rest is de webapp in een WebView (`https://track.bingr.online/?shell=android`). Versie en build komen uit `TrackVersion.xcconfig`. De workflow *Android* (`android.yml`) bouwt, tekent met de vaste Track-sleutel en levert de APK alleen versleuteld aan (zie Pakketten).
 
 De workflow is handmatig opnieuw te starten na het instellen van de variabelen.
 
 ## Gelijke builds
 
-Apple en Android gebruiken hetzelfde versiebestand en dezelfde HTML-, CSS-, JavaScript- en splashbestanden uit `web/`. De CI controleert de inhoud en de versie van beide gebouwde apps voordat ze de downloadbestanden uploadt.
+Apple en Android gebruiken hetzelfde versiebestand (`TrackVersion.xcconfig`). Apple bundelt `web/`; de Android-app laadt dezelfde webapp van https://track.bingr.online in de WebView.
 
 Wanneer er geen eigen Trakt-client-ID is opgegeven, gebruikt Track na het inloggen de Trakt-configuratie die Bingr voor het account beschikbaar stelt. Koppel met een tijdelijke apparaatcode. Track schrijft geen Trakt-tokens naar Bingr. Verhoog bij elke oplevering TRACK_BUILD in TrackVersion.xcconfig met één. Houd TRACK_VERSION op 1.0.0 tot een expliciete versie-upgrade.
 
@@ -50,3 +50,31 @@ Zonder Trakt-client-ID of koppeling toont Track voorbeeldgegevens en een koppeli
 - Bij de hoster: subdomein track.bingr.online met SSL-certificaat, wijzend naar de map waar de FTP-login in uitkomt.
 - Beveiliging: strikte CSP (geen inline script of stijl) in `index.html` en `.htaccess`; Bingr-sessie en Trakt-sessie staan in `localStorage` van de browser/webview
   (nooit in de repo of in logs). Trakt-wijzigingen gaan via de wachtrij van `trakt-core.js`.
+
+## iOS-schil (native tabbalk)
+
+De iPhone- en iPad-app is een SwiftUI-schil (`Apple/`) om de webapp uit `web/`. De webapp wordt uit de bundel geladen met `?shell=ios`; in die modus verbergt de web zijn eigen onderbalk, zijbalk en profielknop en laat hij onderaan ruimte (`--shell-tabbar-h`, circa 110 px) en rechtsboven ruimte voor de native profielknop (30 pt avatar + chevron, 34 pt hoog).
+
+- Tabs: Vandaag, Agenda, Ontdekken, Lijsten (de webapp, via `location.hash` = `#vandaag`, `#agenda`, `#ontdekken`, `#lijsten`) en Instellingen (volledig native). Op iOS 26 en nieuwer tekent het systeem de tabbalk als Liquid Glass; daaronder (iOS 17 en 18) krijgt hij een Material-achtergrond.
+- Web naar schil, via `window.webkit.messageHandlers.bingr.postMessage(...)`:
+  - `{type:'tab', id}`: de web staat nu op een tab (de schil volgt).
+  - `{type:'profileMenu'}`: wordt genegeerd, de schil tekent het profielmenu zelf.
+  - `{type:'state', signedIn, account, profile, profiles, trakt, faceID, sync}`: wat de schil native toont. Meld hem bij het opstarten, bij elke wijziging en als antwoord op `shellCommand({cmd:'state'})`. Zonder `profile` (inloggen, "Wie kijkt er?", pincode) verbergt de schil de tabbalk en de profielknop.
+    - `profile` en elk element van `profiles`: `{id, name, emoji, color (0-9), image ('avatars/kidNN.png'), photo ('data:image/jpeg;base64,…'), kids, locked}`.
+    - `trakt`: `{status: 'loading'|'unlinked'|'linked'|'relink'|'bingr'|'unavailable', username, canLink}`.
+    - `faceID`: `{enabled}`. `sync`: `{lastSync (ms sinds epoch), pending, error}`. `account`: een korte weergavenaam of e-mailadres van het Bingr-account.
+- Schil naar web: `window.shellCommand({cmd, ...})` met `cmd` = `state`, `switchProfile` (`id`), `chooseProfile`, `logout`, `traktLink`, `traktUnlink`, `faceID` (`enable`) of `sync`. Bestaat de functie niet, dan gebeurt er niets.
+- Trakt: de web start de aanvraag zoals voorheen met `native("open", {url})`; de schil opent een Trakt-autorisatie met redirect `bingrtrack://oauth/trakt` in een `ASWebAuthenticationSession` en geeft het antwoord aan `window.oauth(url)`.
+- Beoordelingsvraag (`requestReview`): de eerste keer 4 uur na het eerste gebruik op dit toestel, daarna hooguit een keer per week, een paar seconden na het openen en alleen met een gekozen profiel (niet bij inloggen, profielkeuze, pincode of vergrendeling).
+- Teksten staan in `Apple/Localizable.xcstrings` (NL en EN).
+
+## Android-schil (native onderbalk, Compose)
+
+De Android-app (`android/`, Kotlin, Jetpack Compose, Material 3) is een schil om dezelfde webapp als op iOS. De WebView laadt `https://track.bingr.online/?shell=android` en staat alleen die herkomst toe (andere links openen in een Custom Tab; geen bestandstoegang). In die modus verbergt de web zijn eigen onderbalk, zijbalk en profielknop en laat hij ruimte via CSS-variabelen die de app zet (CSS-pixels = dp): `--shell-tabbar-h` (onderbalk, 0 als de schil uit staat of het toetsenbord open is), `--shell-profile-w` (64px), `--shell-profile-h` (34px) en `--shell-profile-top` (8px) voor de native profielknop rechtsboven. Een offline-scherm met Opnieuw proberen is native.
+
+- Tabs: Vandaag, Agenda, Ontdekken, Lijsten (de webapp, via `location.hash` = `#vandaag`, `#agenda`, `#ontdekken`, `#lijsten`) en Instellingen (volledig native; `#instellingen` bestaat niet in de web). Profielknop: avatar van 30 dp met vette chevron, dropdown zoals in de Bingr Android-app (andere profielen, Profiel wisselen, Profielen beheren, Instellingen, Account, Support, Uitloggen).
+- Web naar schil, via `window.BingrAndroid` (alleen vanaf de vertrouwde herkomst): `postMessage(json)` met dezelfde berichten als op iOS (`{type:'tab', id}`, `{type:'state', ...}` met precies dezelfde velden als in het iOS-contract hierboven, `{type:'profileMenu'}`), of de losse varianten `onTab(id)`, `onProfileMenu()` en `onState(json)`. Zonder `profile` in de state (inloggen, "Wie kijkt er?", pincode) verbergt de schil de onderbalk en de profielknop. `photo` (JPEG) en `emoji` worden getoond, `image` (kinderavatars) niet; Face ID bestaat niet op Android en wordt genegeerd.
+- Schil naar web: `window.shellCommand({cmd, ...})` met dezelfde opdrachten als op iOS: `state`, `switchProfile` (`id`), `chooseProfile`, `logout`, `traktLink`, `traktUnlink` of `sync`.
+- Trakt: de web start de aanvraag zoals voorheen met `native("open", {url})` (via `window.TrackNative`); de app opent de autorisatie in een Custom Tab met redirect `bingrtrack://oauth/trakt` en geeft het antwoord aan `window.oauth(url)`. `window.TrackNative` (netwerk naar Bingr en Trakt, PKCE, pincontrole, Trakt-kluis in de Android Keystore) blijft beschikbaar, alleen voor de vertrouwde herkomst.
+- Beoordelingsvraag (Play In-App Review): de eerste keer 4 uur na het eerste gebruik op dit toestel, daarna hooguit een keer per week, 6 seconden na een rustig moment (pagina geladen, app in beeld, profiel gekozen, geen menu of dialoog open; niet bij inloggen, profielkeuze of pincode).
+- Teksten staan in `android/app/src/main/res/values/strings.xml` (EN) en `values-nl/strings.xml` (NL).

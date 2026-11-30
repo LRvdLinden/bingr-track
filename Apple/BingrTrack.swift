@@ -4,48 +4,93 @@ import CryptoKit
 import CommonCrypto
 import Security
 import LocalAuthentication
+import AuthenticationServices
 
 @main
 struct BingrTrackApp: App {
     @StateObject private var bridge = TrackBridge()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init() { ReviewPolicy.recordFirstUse() }
 
     var body: some Scene {
         WindowGroup {
-            TrackView(bridge: bridge).preferredColorScheme(.dark)
+            // Native tabbalk (op iOS 26 en nieuwer als Liquid Glass) om de webapp; Instellingen is native.
+            RootView(web: bridge.makeWebView())
+                .environmentObject(bridge.shell)
+                .preferredColorScheme(.dark)
                 .onOpenURL { url in
+                    // Terugval voor een redirect die buiten ASWebAuthenticationSession om binnenkomt
                     if url.scheme == "bingrtrack", url.host == "oauth", url.path == "/trakt" {
                         bridge.invoke("oauth", [url.absoluteString])
                     }
+                }
+                .onChange(of: scenePhase) { phase in
+                    if phase == .active { bridge.shell.command("state") }
                 }
         }
     }
 }
 
-struct TrackView: UIViewRepresentable {
-    let bridge: TrackBridge
+final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
+    weak var view: WKWebView?
+    private var sharedWebView: WKWebView?
+    private let vault = FaceIDVault()
+    let shell = ShellModel()
+    private var authSession: ASWebAuthenticationSession?
+    private let presenter = OAuthPresenter()
 
-    func makeUIView(context: Context) -> WKWebView {
+    override init() {
+        super.init()
+        shell.sendCommand = { [weak self] command in self?.send(command: command) }
+        shell.setHash = { [weak self] hash in self?.setHash(hash) }
+    }
+
+    /// De ene webweergave van de app (de webapp uit de bundel, met `?shell=ios`); wordt één keer gemaakt.
+    func makeWebView() -> WKWebView {
+        if let sharedWebView { return sharedWebView }
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
-        config.userContentController.add(bridge, name: "track")
+        // `track` is het bestaande verzoek/antwoord-kanaal, `bingr` het kanaal van de schil ({type:'tab'|'state'|'profileMenu'}).
+        config.userContentController.add(self, name: "track")
+        config.userContentController.add(self, name: "bingr")
+        // Staat `?shell=ios` er niet in de URL (loadFileURL kan de query laten vallen), dan zet dit script hem erbij.
+        let script = WKUserScript(source: """
+            try { if (!/[?&]shell=ios/.test(location.search)) history.replaceState(null, '', location.pathname + '?shell=ios' + location.hash); } catch (e) {}
+            """, injectionTime: .atDocumentStart, forMainFrameOnly: true)
+        config.userContentController.addUserScript(script)
         let view = WKWebView(frame: .zero, configuration: config)
         view.isOpaque = false
         view.backgroundColor = .black
         view.scrollView.backgroundColor = .black
-        view.navigationDelegate = bridge
-        bridge.view = view
+        // De webapp laat zelf ruimte voor de tabbalk en de safe area (viewport-fit=cover, --shell-tabbar-h).
+        view.scrollView.contentInsetAdjustmentBehavior = .never
+        view.navigationDelegate = self
+        self.view = view
+        sharedWebView = view
         if let file = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") {
-            view.loadFileURL(file, allowingReadAccessTo: file.deletingLastPathComponent())
+            var parts = URLComponents(url: file, resolvingAgainstBaseURL: false)
+            parts?.queryItems = [URLQueryItem(name: "shell", value: "ios")]
+            view.loadFileURL(parts?.url ?? file, allowingReadAccessTo: file.deletingLastPathComponent())
         }
         return view
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
-}
+    /// Opdracht van de schil naar de webapp: `window.shellCommand({cmd, ...})` (bestaat de functie niet, dan gebeurt er niets).
+    private func send(command: [String: Any]) {
+        view?.callAsyncJavaScript("if (window.shellCommand) window.shellCommand(command)", arguments: ["command": command],
+                                   in: nil, in: .page, completionHandler: nil)
+    }
 
-final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKNavigationDelegate {
-    weak var view: WKWebView?
-    private let vault = FaceIDVault()
+    private func setHash(_ hash: String) {
+        guard ["#vandaag", "#agenda", "#ontdekken", "#lijsten"].contains(hash) else { return }
+        view?.callAsyncJavaScript("if (location.hash !== hash) location.hash = hash", arguments: ["hash": hash],
+                                   in: nil, in: .page, completionHandler: nil)
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        shell.command("state")
+    }
 
     private var config: [String: String] {
         ["url": setting("BingrURL"), "key": setting("BingrPublishableKey"), "trakt": setting("TraktClientID")]
@@ -74,8 +119,13 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
-              let id = body["id"] as? Int, let action = body["action"] as? String else { return }
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
+        if body["type"] is String {
+            // Bericht van de schil-kant van de webapp: tab, state of profileMenu (het profielmenu tekent de app zelf).
+            shell.handle(body)
+            return
+        }
+        guard let id = body["id"] as? Int, let action = body["action"] as? String else { return }
         switch action {
         case "config":
             var values: [String: Any] = config
@@ -85,7 +135,8 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
                   ["bingr.online", "trakt.tv", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
-            UIApplication.shared.open(url)
+            if Self.isTraktAuthorize(url) { startTraktAuthorization(url) }
+            else { UIApplication.shared.open(url) }
             reply(id, true)
         case "pkce":
             guard let verifier = randomToken(), let state = randomToken() else { fail(id); return }
@@ -120,6 +171,28 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
         default:
             fail(id)
         }
+    }
+
+    /// De Trakt-aanvraag met PKCE en redirect `bingrtrack://oauth/trakt`
+    private static func isTraktAuthorize(_ url: URL) -> Bool {
+        guard url.host == "trakt.tv", url.path == "/oauth/authorize",
+              let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return false }
+        return items.first { $0.name == "redirect_uri" }?.value == "bingrtrack://oauth/trakt"
+    }
+
+    /// Trakt koppelen in een ASWebAuthenticationSession; het antwoord (de redirect) gaat naar `window.oauth` in de webapp.
+    private func startTraktAuthorization(_ url: URL) {
+        authSession?.cancel()
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "bingrtrack") { [weak self] callback, _ in
+            DispatchQueue.main.async {
+                self?.authSession = nil
+                if let callback { self?.invoke("oauth", [callback.absoluteString]) }
+            }
+        }
+        session.presentationContextProvider = presenter
+        session.prefersEphemeralWebBrowserSession = false
+        authSession = session
+        if !session.start() { authSession = nil; UIApplication.shared.open(url) }
     }
 
     private func randomToken() -> String? {
@@ -186,4 +259,11 @@ private final class NoRedirect: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask,
                     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
                     completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
+private final class OAuthPresenter: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        return windows.first { $0.isKeyWindow } ?? windows.first ?? ASPresentationAnchor()
+    }
 }
