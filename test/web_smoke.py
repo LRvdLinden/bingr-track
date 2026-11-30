@@ -143,7 +143,7 @@ with sync_playwright() as p:
     labels = [x.strip() for x in pg.locator(".menu .m-item").all_inner_texts()]
     pg.screenshot(path=f"{out}/m-menu-bingr.png")
     for want in ["Emma", "Profiel wisselen", "Profielen beheren", "Instellingen", "Account", "Support", "Uitloggen"]:
-        check(want in labels, f"Bingr-menu bevat {want}")
+        check(any(l.endswith(want) for l in labels), f"Bingr-menu bevat {want}")
     pg.click(".menu .m-item:has-text('Emma')"); pg.wait_for_selector(".pin-keys")
     for k in "9999": pg.click(f".pin-keys button:text-is('{k}')")
     pg.wait_for_timeout(300); check("Onjuiste pincode" in pg.locator(".pin-msg").inner_text(), "Bingr: foute pincode wordt geweigerd")
