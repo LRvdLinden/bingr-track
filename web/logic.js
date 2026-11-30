@@ -1,6 +1,6 @@
 "use strict";
 /*
- * Pure hulpfuncties van Bingr Track (geen DOM, geen netwerk): datums, weekindeling, groeperen, voortgang,
+ * Pure hulpfuncties van BingrTrack (geen DOM, geen netwerk): datums, weekindeling, groeperen, voortgang,
  * pincontrole en het normaliseren van Trakt-rijen. Draait in de browser (window.TrackLogic) en in Node (tests).
  */
 (function (root) {

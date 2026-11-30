@@ -1,6 +1,6 @@
 "use strict";
 /*
- * Gegevenslaag van Bingr Track: haalt alles via de Trakt-motor (trakt-core.js) op en geeft eenvoudige items terug.
+ * Gegevenslaag van BingrTrack: haalt alles via de Trakt-motor (trakt-core.js) op en geeft eenvoudige items terug.
  * Zonder Trakt-koppeling (of zonder client-ID) gebruikt de app voorbeeldgegevens, zodat hij altijd bruikbaar blijft.
  */
 (function (root) {
@@ -8,7 +8,7 @@
 
   // ---- voorbeeldgegevens (zelfde titels als de ontwerpen) ----
   const mk = (title, g, kind, year, extra = {}) => ({kind, title, year, g, ids: {demo: title}, network: "", runtime: kind === "movie" ? 112 : 50,
-    overview: "Een voorbeeldtitel in Bingr Track. Koppel Trakt om je eigen titels te zien.", genres: ["drama"], rating: 7.8, demo: true, ...extra});
+    overview: "Een voorbeeldtitel in BingrTrack. Koppel Trakt om je eigen titels te zien.", genres: ["drama"], rating: 7.8, demo: true, ...extra});
   const D = {
     wachters: mk("De Wachters", 4, "show", 2024, {runtime: 55}),
     noordlicht: mk("Noordlicht", 0, "show", 2025, {network: "NL"}),
@@ -242,6 +242,11 @@
       }
       return (await Promise.all(parts)).flat().sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
     }
+    /** De populairste series van dit moment (Trakt trending, openbaar, geen account nodig) voor de onboarding. */
+    async function topShows(n = 3) {
+      if (!clientID()) return [];
+      return (await cachedPublic("top:shows:" + n, async () => unwrap(await pub("/shows/trending?extended=full&limit=" + n), "show"))).slice(0, n);
+    }
     /** Aanbevolen titels (live: persoonlijke aanbevelingen, anders trending). */
     async function recommended(media = "all") {
       if (mode() === "demo") return L.byMedia([D.vuurtoren, D.nachtrit, D.wintertuin, D.dageraad, D.pier, D.oostenwind, D.late], media);
@@ -445,7 +450,7 @@
       return out;
     }
 
-    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, seenSource, movieSeenSource, inBingr, calendar, discover,
+    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, topShows, seenSource, movieSeenSource, inBingr, calendar, discover,
       continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
       watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, ratingsFor, seasonsOf, episodesOf, clearProgress: () => progressCache.clear()};
   }

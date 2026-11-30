@@ -127,7 +127,7 @@ test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () =>
   assert.equal(ico.readUInt16LE(2), 1, "ico-type"); const count = ico.readUInt16LE(4);
   assert.deepEqual([...Array(count).keys()].map(i => ico[6 + 16 * i] || 256).sort((a, b) => a - b), [16, 32, 48], "favicon.ico bevat 16, 32 en 48");
   const m = JSON.parse(fs.readFileSync(web("manifest.webmanifest"), "utf8"));
-  assert.equal(m.name, "Bingr Track"); assert.equal(m.short_name, "Track"); assert.equal(m.start_url, "/"); assert.equal(m.display, "standalone");
+  assert.equal(m.name, "BingrTrack"); assert.equal(m.short_name, "BingrTrack"); assert.equal(m.start_url, "/"); assert.equal(m.display, "standalone");
   assert.equal(m.theme_color, "#090909"); assert.equal(m.background_color, "#090909");
   for (const i of m.icons) assert.ok(fs.existsSync(web(i.src)), i.src + " bestaat");
   assert.ok(m.icons.some(i => i.purpose === "maskable") && m.icons.some(i => i.sizes === "512x512" && i.purpose === "any"));

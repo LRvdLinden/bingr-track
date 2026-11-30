@@ -13,7 +13,7 @@ def table(i):
     return {k: v[i] for k, v in M.items()}
 
 out = ['"use strict";',
-       "/* Teksten van Bingr Track in 11 talen (en, nl, de, fr, es, it, pt, tr, pl, ar, zh-Hans). GEGENEREERD door tools/i18n/gen_web.py: pas de bron in tools/i18n/web_a.py / web_b.py aan.",
+       "/* Teksten van BingrTrack in 11 talen (en, nl, de, fr, es, it, pt, tr, pl, ar, zh-Hans). GEGENEREERD door tools/i18n/gen_web.py: pas de bron in tools/i18n/web_a.py / web_b.py aan.",
        "   t(\"sleutel\", ...args): {n}/{a} = eerste argument, {b}/{t} = tweede; een object met one/few/many/other kiest het meervoud via Intl.PluralRules. */",
        "(function (root) {",
        "  const LANGS = " + json.dumps(LANGS) + ";",
