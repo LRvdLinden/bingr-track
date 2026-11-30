@@ -1,16 +1,11 @@
 package nl.lrvdlinden.bingrtrack;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Bundle;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
-import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.FrameLayout;
+import androidx.browser.customtabs.CustomTabsIntent;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 import java.io.InputStream;
@@ -18,6 +13,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Iterator;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,125 +21,111 @@ import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 import javax.net.ssl.HttpsURLConnection;
 
-public final class TrackActivity extends Activity {
-    private static final String PAGE = "file:///android_asset/index.html";
+/**
+ * De bestaande Track-brug (window.TrackNative) voor de webapp: netwerkverzoeken naar Bingr en Trakt, PKCE,
+ * pincontrole en de Trakt-kluis (Android Keystore). Alleen bereikbaar vanaf de vertrouwde pagina
+ * (https://track.bingr.online); de aanroeper bepaalt dat via {@link Trust}.
+ */
+final class TrackBridge {
+    interface Trust { boolean ok(); }
+
+    private static final String[] OPEN_HOSTS = {
+        "bingr.online", "track.bingr.online", "support.bingr.online", "trakt.tv", "www.imdb.com", "www.themoviedb.org"
+    };
+
+    private final Activity activity;
+    private final WebView web;
+    private final Trust trust;
     private final ExecutorService worker = Executors.newFixedThreadPool(3);
-    private WebView web;
 
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        web = new WebView(this);
-        web.setBackgroundColor(0xff090909);
-        web.getSettings().setJavaScriptEnabled(true);
-        web.getSettings().setAllowFileAccess(false);
-        web.getSettings().setAllowContentAccess(false);
-        web.getSettings().setTextZoom(100);
-        web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                return !PAGE.equals(request.getUrl().toString());
-            }
-        });
-        web.addJavascriptInterface(new Bridge(), "TrackNative");
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xff090909);
-        frame.addView(web);
-        if (Build.VERSION.SDK_INT >= 30) frame.setOnApplyWindowInsetsListener((view, insets) -> {
-            android.graphics.Insets safe = insets.getInsets(android.view.WindowInsets.Type.systemBars()
-                | android.view.WindowInsets.Type.displayCutout() | android.view.WindowInsets.Type.ime());
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            return insets;
-        });
-        setContentView(frame);
-        web.loadUrl(PAGE);
+    TrackBridge(Activity activity, WebView web, Trust trust) {
+        this.activity = activity;
+        this.web = web;
+        this.trust = trust;
     }
 
-    @Override protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        Uri url = intent.getData();
-        if (url != null && "bingrtrack".equals(url.getScheme()) && "oauth".equals(url.getHost())
-            && "/trakt".equals(url.getPath())) {
-            web.evaluateJavascript("window.oauth(" + JSONObject.quote(url.toString()) + ")", null);
-        }
-    }
+    void shutdown() { worker.shutdownNow(); }
 
-    @Override protected void onDestroy() {
-        worker.shutdownNow();
-        web.destroy();
-        super.onDestroy();
-    }
-
-    private final class Bridge {
-        @JavascriptInterface public void send(String raw) {
-            worker.execute(() -> {
-                JSONObject reply = new JSONObject();
-                int id;
-                try {
-                    JSONObject message = new JSONObject(raw);
-                    id = message.getInt("id");
-                    try { reply.put("value", handle(message)); }
-                    catch (Exception badRequest) { reply.put("error", "De aanvraag kon niet worden uitgevoerd."); }
-                } catch (Exception badMessage) { return; }
-                runOnUiThread(() -> {
-                    if (!isDestroyed()) web.evaluateJavascript("window.reply(" + id + "," + reply + ")", null);
-                });
+    @JavascriptInterface public void send(String raw) {
+        if (!trust.ok()) return;
+        worker.execute(() -> {
+            JSONObject reply = new JSONObject();
+            int id;
+            try {
+                JSONObject message = new JSONObject(raw);
+                id = message.getInt("id");
+                try { reply.put("value", handle(message)); }
+                catch (Exception badRequest) { reply.put("error", "De aanvraag kon niet worden uitgevoerd."); }
+            } catch (Exception badMessage) { return; }
+            final int replyId = id;
+            activity.runOnUiThread(() -> {
+                if (!activity.isDestroyed()) web.evaluateJavascript("window.reply(" + replyId + "," + reply + ")", null);
             });
-        }
+        });
     }
 
     private Object handle(JSONObject message) throws Exception {
         switch (message.getString("action")) {
             case "config":
-                return new JSONObject().put("url",getString(R.string.bingr_url)).put("key",getString(R.string.bingr_key))
-                    .put("trakt",getString(R.string.trakt_id));
-            case "open":
+                return new JSONObject()
+                    .put("url", activity.getString(R.string.bingr_url))
+                    .put("key", activity.getString(R.string.bingr_key))
+                    .put("trakt", activity.getString(R.string.trakt_id));
+            case "open": {
                 Uri uri = Uri.parse(message.getString("url"));
-                if (!"https".equals(uri.getScheme()) || !java.util.Arrays.asList("bingr.online","trakt.tv","www.imdb.com","www.themoviedb.org").contains(uri.getHost()))
-                    throw new IllegalArgumentException();
-                runOnUiThread(() -> {
-                    try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
-                    catch (android.content.ActivityNotFoundException error) {
-                        android.widget.Toast.makeText(this, "Geen browser beschikbaar.", android.widget.Toast.LENGTH_SHORT).show();
-                    }
-                });
+                if (!"https".equals(uri.getScheme()) || uri.getHost() == null
+                    || !Arrays.asList(OPEN_HOSTS).contains(uri.getHost())) throw new IllegalArgumentException();
+                activity.runOnUiThread(() -> openInCustomTab(activity, uri));
                 return true;
+            }
             case "verifyPIN": return verifyPin(message.getString("pin"), message.getJSONObject("hash"));
-            case "pkce":
+            case "pkce": {
                 SecureRandom random = new SecureRandom();
                 byte[] bytes = new byte[32];
                 random.nextBytes(bytes);
                 String verifier = base64URL(bytes);
                 random.nextBytes(bytes);
                 String challenge = base64URL(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(StandardCharsets.US_ASCII)));
-                return new JSONObject().put("verifier",verifier).put("state",base64URL(bytes)).put("challenge",challenge);
+                return new JSONObject().put("verifier", verifier).put("state", base64URL(bytes)).put("challenge", challenge);
+            }
             case "readTraktSession":
             case "saveTraktSession":
-            case "clearTraktSession": return TraktSessionVault.handle(this,message);
+            case "clearTraktSession": return TraktSessionVault.handle(activity, message);
             case "request": return request(message);
             default: throw new IllegalArgumentException();
         }
     }
 
-    private String base64URL(byte[] value) {
+    /** Opent een https-adres in een Custom Tab (Trakt-inlog); zonder geschikte browser een melding. */
+    static void openInCustomTab(Activity activity, Uri uri) {
+        try {
+            new CustomTabsIntent.Builder().build().launchUrl(activity, uri);
+        } catch (android.content.ActivityNotFoundException error) {
+            android.widget.Toast.makeText(activity, R.string.no_browser, android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static String base64URL(byte[] value) {
         return Base64.encodeToString(value, Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP);
     }
 
-    private boolean verifyPin(String pin, JSONObject hash) throws Exception {
+    private static boolean verifyPin(String pin, JSONObject hash) throws Exception {
         int rounds = hash.getInt("iter");
         if (!pin.matches("[0-9]{4,8}") || !"pbkdf2-sha256".equals(hash.getString("alg"))
             || rounds < 10000 || rounds > 2000000) return false;
         byte[] salt = Base64.decode(hash.getString("salt"), Base64.DEFAULT);
         byte[] expected = Base64.decode(hash.getString("hash"), Base64.DEFAULT);
         if (salt.length != 16 || expected.length != 32) return false;
-        PBEKeySpec spec = new PBEKeySpec(pin.toCharArray(),salt,rounds,256);
+        PBEKeySpec spec = new PBEKeySpec(pin.toCharArray(), salt, rounds, 256);
         try {
             byte[] actual = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
-            return MessageDigest.isEqual(expected,actual);
+            return MessageDigest.isEqual(expected, actual);
         } finally { spec.clearPassword(); }
     }
 
     private JSONObject request(JSONObject message) throws Exception {
         URL url = new URL(message.getString("url"));
-        String bingrHost = Uri.parse(getString(R.string.bingr_url)).getHost();
+        String bingrHost = Uri.parse(activity.getString(R.string.bingr_url)).getHost();
         if (!"https".equals(url.getProtocol()) || !("api.trakt.tv".equals(url.getHost()) || url.getHost().equals(bingrHost)))
             throw new IllegalArgumentException();
         String method = message.getString("method");
@@ -161,11 +143,11 @@ public final class TrackActivity extends Activity {
             Iterator<String> names = headers.keys();
             while (names.hasNext()) {
                 String name = names.next();
-                connection.setRequestProperty(name,headers.getString(name));
+                connection.setRequestProperty(name, headers.getString(name));
             }
             if (!message.isNull("body")) {
                 connection.setDoOutput(true);
-                connection.setRequestProperty("Content-Type","application/json");
+                connection.setRequestProperty("Content-Type", "application/json");
                 try (java.io.OutputStream output = connection.getOutputStream()) {
                     output.write(message.getJSONObject("body").toString().getBytes(StandardCharsets.UTF_8));
                 }
@@ -187,11 +169,11 @@ public final class TrackActivity extends Activity {
                             data = new JSONObject().put("jpeg", Base64.encodeToString(bytes, Base64.NO_WRAP));
                         }
                     } else if (bytes.length > 0) {
-                        data = new JSONTokener(new String(bytes,StandardCharsets.UTF_8)).nextValue();
+                        data = new JSONTokener(new String(bytes, StandardCharsets.UTF_8)).nextValue();
                     }
                 }
             }
-            return new JSONObject().put("status",status).put("data",data);
+            return new JSONObject().put("status", status).put("data", data);
         } finally { connection.disconnect(); }
     }
 }
