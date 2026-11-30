@@ -95,6 +95,13 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
                                    in: nil, in: .page, completionHandler: nil)
     }
 
+    /// Wat `open` in de browser mag openen: bingr.online, IMDb, TMDB en van Trakt alleen de aanmeldpagina https://trakt.tv/auth/join.
+    private static func isOpenAllowed(_ url: URL) -> Bool {
+        let host = url.host ?? ""
+        if host == "trakt.tv" { return url.path == "/auth/join" }
+        return ["bingr.online", "www.imdb.com", "www.themoviedb.org"].contains(host)
+    }
+
     private func reply(_ id: Int, _ value: Any) {
         invoke("reply", [id, ["value": value]])
     }
@@ -124,7 +131,7 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
             reply(id, values)
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
-                  ["bingr.online", "www.imdb.com", "www.themoviedb.org"].contains(url.host ?? "") else { fail(id); return }
+                  Self.isOpenAllowed(url) else { fail(id); return }
             UIApplication.shared.open(url)
             reply(id, true)
         case "verifyPIN":

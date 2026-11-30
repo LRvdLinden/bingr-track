@@ -74,7 +74,8 @@ final class TrackBridge {
             case "open": {
                 Uri uri = Uri.parse(message.getString("url"));
                 if (!"https".equals(uri.getScheme()) || uri.getHost() == null
-                    || !Arrays.asList(OPEN_HOSTS).contains(uri.getHost())) throw new IllegalArgumentException();
+                    || !(Arrays.asList(OPEN_HOSTS).contains(uri.getHost())
+                        || ("trakt.tv".equals(uri.getHost()) && "/auth/join".equals(uri.getPath())))) throw new IllegalArgumentException();
                 activity.runOnUiThread(() -> openInCustomTab(activity, uri));
                 return true;
             }

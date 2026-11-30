@@ -38,7 +38,7 @@
     <string name="more_apps_subtitle">适用于 iPhone、iPad、Apple TV 和 Homey 的 App</string>
     <string name="more_apps_view">查看</string>
     <string name="offline_title">无网络连接</string>
-    <string name="offline_body">Bingr Track 需要网络连接才能显示你的列表和日历。</string>
+    <string name="offline_body">BingrTrack 需要网络连接才能显示你的列表和日历。</string>
     <string name="retry">重试</string>
     <string name="no_browser">没有可用的浏览器。</string>
 </resources>

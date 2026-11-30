@@ -15,7 +15,7 @@ import nl.lrvdlinden.bingrtrack.ui.TrackApp
 import nl.lrvdlinden.bingrtrack.ui.TrackEnv
 import nl.lrvdlinden.bingrtrack.ui.TrackTheme
 
-/** Native schil van Bingr Track: Compose-onderbalk, profielmenu en Instellingen rond de WebView met de webapp. */
+/** Native schil van BingrTrack: Compose-onderbalk, profielmenu en Instellingen rond de WebView met de webapp. */
 class MainActivity : ComponentActivity() {
     private lateinit var host: WebHost
     private var resumed by mutableStateOf(false)
