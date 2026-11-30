@@ -1,0 +1,88 @@
+"use strict";
+/*
+ * Bingr-account voor Track: inloggen (Supabase), profielen ophalen, Trakt-configuratie van Bingr en titelafbeeldingen.
+ * Alleen de bestaande Bingr-routes (login, device-auth, title-meta); de sessie staat in de opslag van de browser of schil.
+ */
+(function (root) {
+  function create({url, key, http, store, onSession}) {
+    const base = (url || "").replace(/\/$/, "");
+    const ok = () => /^https:\/\/[a-z0-9.-]+$/i.test(base) && Boolean(key);
+    let session = null;
+    let refreshing = null;
+    try { const raw = store.get("track.bingr.session"); const v = raw && JSON.parse(raw); if (v?.access_token && v?.refresh_token) session = v; } catch { /* leeg */ }
+    const save = () => { try { if (session && onSession) onSession(session);  session ? store.set("track.bingr.session", JSON.stringify({access_token: session.access_token, refresh_token: session.refresh_token, user: {id: session.user?.id, email: session.user?.email}})) : store.del("track.bingr.session"); } catch { /* geen opslag */ } };
+
+    function fail(r, fallback) {
+      const code = r.data?.error_code ?? r.data?.code ?? r.data?.error;
+      const err = new Error(({invalid_credentials: "bad_login", email_not_confirmed: "bad_login", not_signed_in: "expired"})[code] || fallback || "failed");
+      err.status = r.status; return err;
+    }
+    async function call(path, body, auth = false) {
+      if (!ok()) throw new Error("not_configured");
+      const run = () => http(base + path, body ?? null, {apikey: key, ...(auth ? {Authorization: "Bearer " + session.access_token} : {})}, body == null ? "GET" : "POST");
+      let r = await run();
+      if (r.status === 401 && auth && session?.refresh_token) {
+        if (!refreshing) refreshing = http(base + "/auth/v1/token?grant_type=refresh_token", {refresh_token: session.refresh_token}, {apikey: key}, "POST")
+          .then(x => { if (x.status === 200 && x.data?.access_token) { session = {...x.data, user: x.data.user || session.user}; save(); return true; } return [400, 401].includes(x.status) ? "expired" : false; })
+          .catch(() => false).finally(() => { refreshing = null; });
+        const res = await refreshing;
+        if (res === "expired") { session = null; save(); const e = new Error("expired"); e.status = 401; throw e; }
+        if (res === true) r = await run();
+      }
+      if (r.status >= 200 && r.status < 300) return r.data;
+      throw fail(r);
+    }
+    async function login(email, password) {
+      if (!ok()) throw new Error("not_configured");
+      const body = {email: String(email).trim(), password};
+      let r = await http(base + "/functions/v1/login", body, {apikey: key}, "POST");
+      if (r.status === 404) r = await http(base + "/auth/v1/token?grant_type=password", body, {apikey: key}, "POST");
+      if (r.status < 200 || r.status >= 300 || !r.data?.access_token || !r.data?.refresh_token) throw fail(r, "bad_login");
+      session = r.data; save();
+      return session;
+    }
+    /** Sessie herstellen met een bewaard refresh-token (Face ID in de iOS-schil). */
+    async function restore(refreshToken) {
+      if (!ok() || !refreshToken) return false;
+      const r = await http(base + "/auth/v1/token?grant_type=refresh_token", {refresh_token: refreshToken}, {apikey: key}, "POST").catch(() => null);
+      if (!r || r.status !== 200 || !r.data?.access_token) return false;
+      session = r.data; save(); return true;
+    }
+    async function logout() {
+      try { if (session) await call("/auth/v1/logout?scope=local", {}, true); } catch { /* lokaal uitloggen lukt altijd */ }
+      session = null; save();
+    }
+    const device = (action, data = {}) => call("/functions/v1/device-auth", {action, ...data}, true);
+    async function profiles() {
+      const r = await device("get_profiles");
+      return (r.profiles || []).filter(p => !p.deleted && !p.deletedAt && p.id && p.name)
+        .sort((a, b) => Number(b.isMain || false) - Number(a.isMain || false) || (a.order || 0) - (b.order || 0));
+    }
+    async function profileLock(id) {
+      const section = "profile." + id;
+      const r = await device("get_state", {sections: [section]});
+      const data = r.sections?.[section]?.data || {};
+      return {pinHash: data.pinHash || null, pin: typeof data.pin === "string" ? data.pin : null};
+    }
+    /** Trakt-gegevens van Bingr: client-ID/secret (voor koppelen met een code) en een bestaande koppeling van het hoofdprofiel. */
+    async function traktConfig(isMain) {
+      const [config, linked] = await Promise.allSettled([device("config"), isMain ? device("get_state", {sections: ["connections"]}) : Promise.resolve(null)]);
+      const c = config.value || {};
+      const t = linked.value?.sections?.connections?.data?.trakt;
+      return {id: typeof c.traktClientID === "string" ? c.traktClientID.trim() : "", secret: typeof c.traktClientSecret === "string" ? c.traktClientSecret.trim() : "",
+        existing: t && typeof t.accessToken === "string" && t.accessToken ? {accessToken: t.accessToken, expiresAt: t.expiresAt, username: t.username} : null};
+    }
+    /** Titelmetadata (poster, achtergrond, omschrijving) via Bingr; zonder account werkt dit ook (alleen de publieke sleutel). */
+    async function titleMeta(item) {
+      if (!ok()) return null;
+      const q = new URLSearchParams({type: item.kind === "movie" ? "movie" : "tv", q: item.title});
+      if (item.year) q.set("y", String(item.year));
+      const tmdb = Number(item.ids?.tmdb);
+      if (Number.isSafeInteger(tmdb) && tmdb > 0) q.set("id", String(tmdb));
+      try { const r = await http(base + "/functions/v1/title-meta?" + q, null, {apikey: key}, "GET"); return r.status === 200 ? r.data : null; } catch { return null; }
+    }
+    return {ok, login, restore, logout, profiles, profileLock, traktConfig, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
+  }
+  const api = {create};
+  if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackBingr = api;
+})(typeof window !== "undefined" ? window : globalThis);

@@ -32,6 +32,25 @@ Tests: `node --test test/*.test.js` (draait ook in de workflow).
 
 De repo is openbaar, dus bouwresultaten staan nooit onversleuteld op GitHub. De workflow *Mobile builds* levert alleen `Bingr-Track-Xcode-versleuteld` en `Bingr-Track-Android-versleuteld` als artefact: AES-256 met een willekeurige sleutel, die met de publieke sleutel `tools/track-builds.pub.pem` is ingepakt (`tools/seal_package.sh`). Ontsleutelen kan alleen met de private sleutel (niet in de repo): `tools/open_package.sh <private.pem> <naam>.enc <uitvoer>`. De workflow *Xcode-project* (handmatig, met een eenmalige publieke sleutel) levert het door XcodeGen gemaakte project versleuteld als annotaties, zoals in Bingr.
 
+
+## Webapp (track.bingr.online)
+
+`web/` is de app zelf: vijf tabs (Vandaag, Agenda, Ontdekken, Lijsten, Instellingen), NL en EN, onderbalk onder 900 px en een zijbalk erboven.
+De iOS- en Android-apps zijn schillen die `https://track.bingr.online/?shell=ios|android` laden: zie `docs/SHELL.md`.
+Zonder Trakt-client-ID of koppeling toont Track voorbeeldgegevens en een koppelinstructie.
+
+- Bestanden: `index.html`, `track.css`, `app.js` (schermen), `data.js` (Trakt en voorbeeldgegevens), `logic.js` (zuivere hulpfuncties),
+  `i18n.js`, `bingr.js` (Bingr-account en profielen), `trakt-core.js` (Trakt-motor), `config.js` (publieke configuratie).
+- Tests: `node --test test/*.test.js` en de rooktest `python3 test/web_smoke.py [map]` (Playwright; 390 en 1280 px, schil-modus,
+  live-modus met nagebootste Trakt-API, schermafbeeldingen in de opgegeven map).
+- Uitrollen: workflow *Web* (`.github/workflows/web.yml`) bij elke push naar `main` die `web/` raakt. Eerst tests, dan FTPS-upload naar de map van
+  track.bingr.online en een controle van https://track.bingr.online/. Zonder FTP-secrets alleen een melding; de workflow blijft groen.
+- GitHub-secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` (eigen FTP-account van track.bingr.online), optioneel `FTP_DIR` en `FTP_USERNAME_ALT`.
+- GitHub-variabelen: `TRACK_TRAKT_CLIENT_ID` (publiek; de workflow schrijft hem in `web/config.js`), optioneel `BINGR_SUPABASE_URL` en `BINGR_SUPABASE_PUBLISHABLE_KEY`.
+- Bij de hoster: subdomein track.bingr.online met SSL-certificaat, wijzend naar de map waar de FTP-login in uitkomt.
+- Beveiliging: strikte CSP (geen inline script of stijl) in `index.html` en `.htaccess`; Bingr-sessie en Trakt-sessie staan in `localStorage` van de browser/webview
+  (nooit in de repo of in logs). Trakt-wijzigingen gaan via de wachtrij van `trakt-core.js`.
+
 ## iOS-schil (native tabbalk)
 
 De iPhone- en iPad-app is een SwiftUI-schil (`Apple/`) om de webapp uit `web/`. De webapp wordt uit de bundel geladen met `?shell=ios`; in die modus verbergt de web zijn eigen onderbalk, zijbalk en profielknop en laat hij onderaan ruimte (`--shell-tabbar-h`, circa 110 px) en rechtsboven ruimte voor de native profielknop (30 pt avatar + chevron, 34 pt hoog).
