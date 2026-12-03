@@ -213,3 +213,40 @@ test("browsertaal: Nederlands wint zodra het in de lijst staat, anders de eerste
   assert.equal(L.pickLang(["xx"], resolve), "en");
   assert.equal(L.pickLang([], resolve), "en");
 });
+
+test("Mijn lijst schrijven: TMDB-id's, server-id van het account, aan/uit zonder iets anders te wijzigen", () => {
+  assert.equal(L.externalId({kind: "movie", ids: {tmdb: 603}}), "tmdb-movie-603");
+  assert.equal(L.externalId({kind: "show", ids: {tmdb: "1396"}}), "tmdb-tv-1396");
+  assert.equal(L.externalId({kind: "show", ids: {trakt: 5}}), null);
+  const SID = "3f2504e0-4f89-41d3-9a0c-0305e82c3301", at = Date.parse("2026-12-03T10:00:00Z");
+  assert.equal(L.listServerID({myList: [{id: "x|1", at: 1}, {id: SID + "|9", at: 1}]}), SID);
+  assert.equal(L.listServerID({myList: [{id: SID + "|9", removed: true}]}), null);
+  const doc = {pin: "1234", prefs: {a: 1}, myList: [{id: SID + "|55", at: "2026-11-01T10:00:00Z"}], removed: {watched: {x: "y"}, myList: {"old|tmdb-tv-7": "2026-10-01T00:00:00Z"}}, onbekend: [1]};
+  const on = L.myListEdit(doc, {id: "tmdb-tv-7", sid: SID, on: true, at});
+  assert.equal(on.changed, true);
+  assert.deepEqual(on.doc.myList.map(e => e.id), [SID + "|55", SID + "|tmdb-tv-7"]);
+  assert.equal(on.doc.myList[1].at, "2026-12-03T10:00:00.000Z");
+  assert.deepEqual(on.doc.removed.myList, {});                       // oude verwijdering van dezelfde titel is weg
+  assert.deepEqual(on.doc.removed.watched, {x: "y"});                // rest van removed blijft
+  assert.equal(on.doc.pin, "1234"); assert.deepEqual(on.doc.onbekend, [1]); assert.deepEqual(doc.myList.length, 1);   // niets anders gewijzigd, invoer ongemoeid
+  assert.equal(L.myListEdit(on.doc, {id: "tmdb-tv-7", sid: SID, on: true, at}).changed, false);   // staat er al (ook onder een andere server-id)
+  assert.equal(L.myListEdit({myList: [{id: "ANDER|tmdb-tv-7", at: 1}]}, {id: "tmdb-tv-7", sid: SID, on: true, at}).changed, false);
+  const off = L.myListEdit({myList: [{id: "A|tmdb-tv-7", at: 1}, "b|tmdb-tv-7", {id: "A|tmdb-tv-70", at: 1}], removed: {}}, {id: "tmdb-tv-7", on: false, at});
+  assert.deepEqual(off.doc.myList.map(e => e.id), ["A|tmdb-tv-70"]);   // alleen dit item, elke schrijfwijze
+  assert.deepEqual(Object.keys(off.doc.removed.myList).sort(), ["A|tmdb-tv-7", "b|tmdb-tv-7"]);
+  assert.equal(L.myListEdit({myList: []}, {id: "tmdb-tv-7", on: false, at}).changed, false);
+  assert.equal(L.myListEdit(null, {id: "tmdb-movie-1", on: true, at}).doc.myList[0].id, L.FALLBACK_SID + "|tmdb-movie-1");   // zonder server: vaste UUID
+});
+
+test("bingrIndex: TMDB-titels in Mijn lijst (ook onder een andere server-id), alleen Mijn lijst telt voor inMyList", () => {
+  const b = L.bingrIndex({
+    myList: [{id: "A|tmdb-movie-5", at: "2026-11-01T10:00:00Z"}, {id: "A|tmdb-tv-6", at: "2026-11-01T10:00:00Z"}, {id: "b|tmdb-tv-6", at: "2026-11-02T10:00:00Z", removed: true}, {id: "srv|a1", at: "2026-11-01T10:00:00Z"}],
+    favorites: [{id: "srv|a3", at: "2026-11-01T10:00:00Z"}]
+  }, {items: {"srv|a1": {t: "Serie Een", y: 2020, k: "series", tmdb: 77}, "srv|a3": {t: "Fav", y: 2019, k: "movie", tmdb: 88}}});
+  assert.equal(b.inMyList({kind: "movie", title: "Zomaar", ids: {tmdb: 5}}), true);
+  assert.equal(b.inLibrary({kind: "movie", title: "Zomaar", ids: {tmdb: 5}}), true);
+  assert.equal(b.inMyList({kind: "show", title: "Zes", ids: {tmdb: 6}}), false);          // later weggehaald onder een andere server-id
+  assert.equal(b.inMyList({kind: "show", title: "Serie Een", year: 2020, ids: {tmdb: 77}}), true);   // server-titel via catalogmeta
+  assert.equal(b.inMyList({kind: "movie", title: "Fav", year: 2019, ids: {tmdb: 88}}), false);       // favoriet is geen Mijn lijst
+  assert.equal(b.inLibrary({kind: "movie", title: "Fav", year: 2019, ids: {tmdb: 88}}), true);
+});

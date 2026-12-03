@@ -78,6 +78,74 @@
     if (n) for (const yy of y ? [y, y - 1, y + 1] : [0]) out.push("t:" + n + "|" + yy);
     return out;
   };
+  // ---- Mijn lijst schrijven (build 15): een Trakt-titel heeft geen server, dus komt hij als TMDB-titel in Mijn lijst ----
+  // Sleutel `<server-id>|tmdb-movie-<id>` / `<server-id>|tmdb-tv-<id>` (docs/ACCOUNT.md; de Bingr-apps tonen en zoeken zo'n titel zonder server
+  // op elke andere server). De server-id in de sleutel doet er voor het tonen niet toe; Track gebruikt een bestaande server van het account.
+  const FALLBACK_SID = "00000000-0000-4000-8000-000000000b1e";
+  /** Id van een titel in Mijn lijst (`tmdb-movie-603` / `tmdb-tv-1396`), of null zonder TMDB-id. */
+  function externalId(item) {
+    const n = Number(item?.ids?.tmdb);
+    return Number.isSafeInteger(n) && n > 0 ? "tmdb-" + (item.kind === "movie" ? "movie" : "tv") + "-" + n : null;
+  }
+  const itemPart = key => { const s = String(key), i = s.indexOf("|"); return i < 0 ? "" : s.slice(i + 1); };
+  /** Server-id uit een bestaande sleutel van Mijn lijst (liefst een UUID), zodat de nieuwe sleutel bij een echte server hoort. */
+  function listServerID(doc) {
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    for (const e of Array.isArray(doc?.myList) ? doc.myList : []) {
+      const id = typeof e === "string" ? e : e?.id;
+      if (typeof id !== "string" || e?.removed) continue;
+      const sid = id.slice(0, Math.max(0, id.indexOf("|")));
+      if (uuid.test(sid)) return sid;
+    }
+    return null;
+  }
+  /** Sleutels in `myList` (aan) die bij deze titel horen: de TMDB-vorm (elke server-id) en server-sleutels waarvan de catalogmeta dezelfde titel is
+   *  (TMDB-id, anders titel + jaar zoals `bingrIndex`). Een nieuwere verwijdering in `removed.myList` telt mee. */
+  function myListMatches(doc, catalog, item) {
+    const list = Array.isArray(doc?.myList) ? doc.myList : [];
+    const gone = doc?.removed?.myList && typeof doc.removed.myList === "object" ? doc.removed.myList : {};
+    const items = catalog?.items && typeof catalog.items === "object" ? catalog.items : {};
+    const remap = catalog?.remap && typeof catalog.remap === "object" ? catalog.remap : {};
+    const wanted = new Set(forms(item)), ext = externalId(item), k0 = item?.kind === "movie" ? "movie" : "series";
+    const out = [];
+    for (const e of list) {
+      const id = typeof e === "string" ? e : e?.id;
+      if (typeof id !== "string" || e?.removed) continue;
+      if (gone[id] != null && stamp(gone[id]) >= stamp(e?.at ?? 0)) continue;
+      if (ext && itemPart(id) === ext) { out.push(id); continue; }
+      const i = id.indexOf("|"), low = i < 0 ? id.toLowerCase() : id.slice(0, i).toLowerCase() + id.slice(i);
+      const key = remap[low.toLowerCase()]?.to || low, m = items[key] || items[String(key).toLowerCase()];
+      if (!m || m.k !== k0) continue;
+      const n = normTitle(m.t);
+      if ((Number(m.tmdb) > 0 && wanted.has("tmdb:" + Number(m.tmdb))) || (n && wanted.has("t:" + n + "|" + (Number(m.y) || 0)))) out.push(id);
+    }
+    return out;
+  }
+  /** Zet een titel aan of uit in `myList` van een profielsectie. `matched` = uitkomst van myListMatches. Geeft {doc, changed}; de rest van het
+   *  document blijft onaangeroerd. Aan terwijl hij er al staat (onder welke server-id ook) = niets doen. Uit haalt elke gevonden sleutel weg en
+   *  zet de verwijdering in `removed.myList` (nieuwste tijd wint). */
+  function myListEdit(doc, {id, sid, on, at, matched}) {
+    const base = doc && typeof doc === "object" ? doc : {};
+    const list = Array.isArray(base.myList) ? base.myList : [];
+    const removed = base.removed && typeof base.removed === "object" ? base.removed : {};
+    const gone = removed.myList && typeof removed.myList === "object" ? {...removed.myList} : {};
+    const stampISO = new Date(at).toISOString();
+    const keyOf = e => typeof e === "string" ? e : e?.id;
+    const extra = new Set(matched || []);
+    const mine = e => typeof keyOf(e) === "string" && (itemPart(keyOf(e)) === id || extra.has(keyOf(e)));
+    const present = list.filter(e => mine(e) && !e?.removed);
+    if (on) {
+      if (present.length) return {doc: base, changed: false};
+      const key = String(sid || FALLBACK_SID) + "|" + id;
+      const rest = list.filter(e => !(mine(e) && e?.removed));
+      for (const k of Object.keys(gone)) if (itemPart(k) === id) delete gone[k];
+      return {doc: {...base, myList: [...rest, {id: key, at: stampISO}], removed: {...removed, myList: gone}, updatedAt: stampISO}, changed: true};
+    }
+    if (!present.length) return {doc: base, changed: false};
+    for (const e of present) gone[keyOf(e)] = stampISO;
+    return {doc: {...base, myList: list.filter(e => !mine(e)), removed: {...removed, myList: gone}, updatedAt: stampISO}, changed: true};
+  }
+
   /** Maakt van de Bingr-secties een zoekindex. Zonder bruikbare gegevens: null. Schrijft nooit iets terug. */
   function bingrIndex(profile, catalog) {
     if (!profile || typeof profile !== "object") return null;
@@ -95,14 +163,23 @@
     const remap = catalog?.remap && typeof catalog.remap === "object" ? catalog.remap : {};
     const canon = id => { const i = String(id).indexOf("|"); const k = i < 0 ? String(id).toLowerCase() : String(id).slice(0, i).toLowerCase() + String(id).slice(i); return remap[k.toLowerCase()]?.to || k; };
     const meta = id => { const k = canon(id); return items[k] || items[String(k).toLowerCase()] || null; };
-    const library = new Set();
+    const library = new Set(), listed = new Set();
     for (const field of ["myList", "favorites"]) {
+      // per titel alle schrijfwijzen (andere server-id) samen: de nieuwste gebeurtenis wint
+      const byItem = new Map();
       for (const [id, e] of events(profile[field], rem[field])) {
+        const part = id.slice(id.indexOf("|") + 1), group = /^tmdb-(movie|tv)-\d+$/.test(part) ? part : id, old = byItem.get(group);
+        if (!old || e.at > old.at || (e.at === old.at && !e.on)) byItem.set(group, {...e, id, part});
+      }
+      for (const e of byItem.values()) {
         if (!e.on) continue;
-        const m = meta(id); if (!m || (m.k !== "movie" && m.k !== "series")) continue;
+        const ext = /^tmdb-(movie|tv)-(\d+)$/.exec(e.part);   // TMDB-titel zonder server (ook die van Track zelf)
+        if (ext) { const k = (ext[1] === "movie" ? "movie" : "show") + ":tmdb:" + Number(ext[2]); library.add(k); if (field === "myList") listed.add(k); continue; }
+        const m = meta(e.id); if (!m || (m.k !== "movie" && m.k !== "series")) continue;
         const kind = m.k === "movie" ? "movie" : "show";
-        if (Number(m.tmdb) > 0) library.add(kind + ":tmdb:" + Number(m.tmdb));
-        const n = normTitle(m.t); if (n) library.add(kind + ":t:" + n + "|" + (Number(m.y) || 0));
+        const add = k => { library.add(k); if (field === "myList") listed.add(k); };
+        if (Number(m.tmdb) > 0) add(kind + ":tmdb:" + Number(m.tmdb));
+        const n = normTitle(m.t); if (n) add(kind + ":t:" + n + "|" + (Number(m.y) || 0));
       }
     }
     const kindOf = item => item.kind === "movie" ? "movie" : "show";
@@ -111,7 +188,8 @@
       movieWatched: item => newest(forms(item).map(f => "w:m:" + f)),
       showWatched: item => newest(forms(item).map(f => "w:s:" + f)),
       episodeWatched: (item, s, e) => newest(forms(item).map(f => "w:e:" + f + "|" + s + "-" + e)),
-      inLibrary: item => forms(item).some(f => library.has(kindOf(item) + ":" + f))
+      inLibrary: item => forms(item).some(f => library.has(kindOf(item) + ":" + f)),
+      inMyList: item => forms(item).some(f => listed.has(kindOf(item) + ":" + f))
     };
   }
 
@@ -214,7 +292,7 @@
     const found = (codes || []).map(resolve).filter(Boolean);
     return found.includes("nl") ? "nl" : (found[0] || "en");
   }
-  const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle,
+  const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle, externalId, listServerID, myListMatches, myListEdit, FALLBACK_SID,
     verifyPin, duration,
     dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique, pickLang};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackLogic = api;

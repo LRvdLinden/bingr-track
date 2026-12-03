@@ -112,7 +112,59 @@
         return p && typeof p === "object" ? {profile: p, catalog: r.sections?.catalogmeta?.data || null} : null;
       } catch { return null; }
     }
-    return {ok, login, restore, libraryState, logout, profiles, profileLock, traktConfig, traktTokens, saveTraktTokens, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
+    // ---- Mijn lijst schrijven: een Trakt-titel komt als TMDB-titel (`<server-id>|tmdb-movie-<id>`) in `myList` van het profiel ----
+    // Lezen, wijzigen en terugzetten van het hele profieldocument (put_state vervangt de sectie; onbekende sleutels blijven staan).
+    // Mislukt het (offline, sessie), dan blijft de wijziging in een wachtrij in de opslag staan; een nieuwere actie op dezelfde titel vervangt de oudere.
+    const QUEUE = "track.bingr.mylistq";
+    const queue = () => { try { const v = JSON.parse(store.get(QUEUE) || "[]"); return Array.isArray(v) ? v.filter(o => o && typeof o.uid === "string" && typeof o.pid === "string" && typeof o.id === "string" && o.m && typeof o.m === "object") : []; } catch { return []; } };
+    const saveQueue = q => { try { store.set(QUEUE, JSON.stringify(q.slice(-200))); } catch { /* opslag vol of geblokkeerd */ } };
+    let flushing = null;
+    const uid = () => session?.user?.id || "";
+    const mineOps = () => queue().filter(o => o.uid === uid());
+    const same = (a, b) => a.uid === b.uid && a.pid === b.pid && a.id === b.id && a.at === b.at;
+    async function mainServerID() {
+      try { const r = await device("get_sources"); const id = r?.mainSourceID || r?.sources?.find?.(x => x?.id && !x.deleted)?.id; return typeof id === "string" && id ? id : null; } catch { return null; }
+    }
+    async function applyMyList(op) {
+      const L = root.TrackLogic || require("./logic.js");
+      const name = "profile." + op.pid;
+      const r = await device("get_state", {sections: [name, "catalogmeta"]});
+      const doc = r?.sections?.[name]?.data;
+      const base = doc && typeof doc === "object" ? doc : {};
+      const matched = L.myListMatches(base, r?.sections?.catalogmeta?.data, op.m);
+      const sid = op.on ? L.listServerID(base) || await mainServerID() : null;
+      const res = L.myListEdit(base, {id: op.id, sid, on: op.on, at: op.at, matched});
+      if (res.changed) await device("put_state", {section: name, data: res.doc});
+    }
+    /** Werkt de wachtrij van dit account af (in volgorde). Geeft het aantal wijzigingen dat nog openstaat; een tijdelijke fout stopt de ronde. */
+    function flushMyList() {
+      if (!session) return Promise.resolve(0);
+      if (flushing) return flushing;
+      flushing = (async () => {
+        for (let q = mineOps(); q.length; q = mineOps()) {
+          const op = q[0];
+          try { await applyMyList(op); }
+          catch (e) { if (e?.status === 401 || e?.message === "expired" || !(e?.status >= 400 && e?.status < 500)) break; }   // 4xx (niet de sessie) lukt nooit: weg ermee
+          saveQueue(queue().filter(o => !same(o, op)));
+        }
+        return mineOps().length;
+      })().finally(() => { flushing = null; });
+      return flushing;
+    }
+    /** Zet een titel (Trakt-item met kind, title, year, ids.tmdb) in Mijn lijst aan of uit voor een profiel. true = bij Bingr verwerkt, false = in de wachtrij. */
+    async function setMyList(profileID, item, on) {
+      const L = root.TrackLogic || require("./logic.js");
+      const id = L.externalId(item);
+      if (!session || !profileID || !id) return false;
+      const m = {kind: item.kind === "movie" ? "movie" : "show", title: String(item.title || ""), year: Number(item.year) || 0,
+        ids: {tmdb: Number(item.ids?.tmdb) || 0, ...(/^tt\d+$/.test(item.ids?.imdb || "") ? {imdb: item.ids.imdb} : {})}};
+      const q = queue().filter(o => !(o.uid === uid() && o.pid === profileID && o.id === id));
+      q.push({uid: uid(), pid: profileID, id, on: Boolean(on), at: Date.now(), m}); saveQueue(q);
+      if (flushing) await flushing.catch(() => 0);   // lopende ronde eerst; daarna een eigen ronde voor deze wijziging
+      return (await flushMyList()) === 0;
+    }
+    const pendingMyList = profileID => mineOps().filter(o => o.pid === profileID);
+    return {ok, login, restore, libraryState, setMyList, flushMyList, pendingMyList, logout, profiles, profileLock, traktConfig, traktTokens, saveTraktTokens, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
   }
   const api = {create};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackBingr = api;

@@ -178,7 +178,7 @@
       clear: k => hasBridge() ? native("clearTraktSession", {scope: vaultScope(k)}) : store.del(sk(k))
     }
   });
-  const data = TrackData.create({engine, clientID, kv: ratingsKV(), bingr: () => S.bingrIdx, demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
+  const data = TrackData.create({engine, clientID, kv: ratingsKV(), bingr: () => S.bingrIdx, mylist: {ready: () => Boolean(bingr.session && S.profile && !S.profile.local && S.profile.id), set: (item, on, key) => { void writeMyList(item, on, key); }}, demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
 
   // korte geheugencache: tabwissels voelen direct aan, wijzigingen maken hem leeg
   const memo = new Map();
@@ -329,21 +329,49 @@
     }
     S.viaBingr = engine.linked();
     if (engine.linked()) { engine.start(); }
-    void loadBingr(p);
+    void loadBingr(p).then(() => syncMyList());
     S.switching = false;
     renderChrome(); if (S.routed) renderTab(); else if (!S.gated) route(true); reportState();
   }
   /** Haalt (alleen lezen) de gezien-stand en bibliotheek van het Bingr-profiel op. Zonder Bingr of bij een fout: Track werkt gewoon zonder verrijking. */
   async function loadBingr(p, quiet) {
-    if (!p || p.local || !bingr.session) { if (S.bingrIdx) { S.bingrIdx = null; invalidate(); } return; }
+    if (!p || p.local || !bingr.session) { if (S.bingrIdx) { S.bingrIdx = null; invalidate(); } return false; }
     try {
       const lib = await bingr.libraryState(p.id);
-      if (S.profile?.id !== p.id) return;
+      if (S.profile?.id !== p.id) return false;
       const idx = lib ? L.bingrIndex(lib.profile, lib.catalog) : null;
       const changed = (idx?.size || 0) !== (S.bingrIdx?.size || 0);
       S.bingrIdx = idx; S.bingrAt = Date.now();
       if (changed) { invalidate(); if (!S.switching && S.routed && !S.gated) renderTab(); }
-    } catch { /* geen Bingr-verrijking */ }
+      return Boolean(lib);
+    } catch { return false; /* geen Bingr-verrijking */ }
+  }
+  /** Kijklijst naar Mijn lijst van Bingr: schrijft de titel als TMDB-titel (docs/ACCOUNT.md) en werkt de index bij. Faalt het, dan blijft Trakt gelden,
+   *  komt er een korte melding en probeert Track het straks opnieuw (wachtrij in bingr.js). */
+  async function writeMyList(item, on, key) {
+    const p = S.profile, id = L.externalId(item);
+    if (!p || !id) return;
+    let done = false;
+    try { done = await bingr.setMyList(p.id, item, on); } catch { done = false; }
+    if (!done) { toast(t("mylistRetry")); return; }
+    await settleMyList(p, [{id, on}]);
+  }
+  /** Na een geslaagde schrijfactie: Bingr-index opnieuw lezen en de tijdelijke weergave (listOverride) loslaten voor titels zonder open wijziging. */
+  async function settleMyList(p, ops) {
+    const fresh = await loadBingr(p, true);
+    if (!fresh || S.profile?.id !== p.id) return;
+    const open = new Set(bingr.pendingMyList(p.id).map(o => o.id));
+    for (const o of ops) { const m = /^tmdb-(movie|tv)-(\d+)$/.exec(o.id); if (m && !open.has(o.id)) data.setListOverride((m[1] === "movie" ? "movie" : "show") + ":tmdb:" + m[2], null); }
+    invalidate(); if (S.routed && !S.gated) renderTab();
+  }
+  /** Openstaande wijzigingen van Mijn lijst tonen en opnieuw proberen (bij profielkeuze, online en bij terugkeer). */
+  async function syncMyList() {
+    const p = S.profile; if (!p || p.local || !bingr.session) return;
+    const ops = bingr.pendingMyList(p.id);
+    for (const o of ops) { const m = /^tmdb-(movie|tv)-(\d+)$/.exec(o.id); if (m) data.setListOverride((m[1] === "movie" ? "movie" : "show") + ":tmdb:" + m[2], o.on); }
+    if (!ops.length) return;
+    try { await bingr.flushMyList(); } catch { return; }
+    await settleMyList(p, ops);
   }
   /** Profiel kiezen; vraagt de pincode als het profiel er een heeft. */
   async function chooseProfile(p, pickerClose) {
@@ -580,6 +608,16 @@
     if (item?.demo || traktReady()) return false;
     openTrakt(); return true;
   }
+  /** Kijklijst werkt met Trakt, met Mijn lijst van Bingr, of met allebei: alleen als geen van beide kan, de uitleg over koppelen. */
+  function needList(item) {
+    if (item?.demo || traktReady() || data.canMyList(item)) return false;
+    openTrakt(); return true;
+  }
+  const listTargets = item => ({trakt: traktReady() && !item.demo, my: data.canMyList(item)});
+  /** Teksten bij Kijklijst: noemt Mijn lijst zodra die meedoet. */
+  const addLabel = item => { const g = listTargets(item); return g.trakt && g.my ? t("addBoth") : g.my ? t("addMyListOnly") : t("addWatchlist"); };
+  const removeLabel = item => { const g = listTargets(item); return g.trakt && g.my ? t("removeBoth") : g.my ? t("removeMyListOnly") : t("removeWatchlist"); };
+  const inLabel = item => { const tr = data.onTraktList(item), my = data.inMyList(item); return tr && my ? t("inBoth") : my && !tr ? t("inMyListOnly") : t("inWatchlist"); };
   function openTrakt() {
     openSheet(t("trakt"), (box, close) => {
       const st = engine.status();
@@ -626,8 +664,8 @@
         if (tags.length) body.append(h("div", {class: "tags"}, tags));
         const actions = h("div", {class: "actions"});
         const wl = h("button", {type: "button", class: "btn ghost sm", "aria-pressed": String(data.inWatchlist(d))});
-        const wlLabel = () => { wl.textContent = data.inWatchlist(d) ? "✓ " + t("inWatchlist") : "+ " + t("addWatchlist"); wl.setAttribute("aria-pressed", String(data.inWatchlist(d))); };
-        wl.onclick = () => { if (needTrakt(d)) return; if (d.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(d); invalidate(); wlLabel(); };
+        const wlLabel = () => { wl.textContent = data.inWatchlist(d) ? "✓ " + inLabel(d) : "+ " + addLabel(d); wl.setAttribute("aria-pressed", String(data.inWatchlist(d))); };
+        wl.onclick = () => { if (needList(d)) return; if (d.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(d); invalidate(); wlLabel(); };
         wlLabel(); actions.append(wl);
         if (d.kind === "movie") {
           const seen = h("button", {type: "button", class: "btn ghost sm"});
@@ -844,7 +882,7 @@
   function cardMenu(item, en) {
     const inWl = data.inWatchlist(item);
     const out = [[t("details"), () => openDetail(item)],
-      [inWl ? t("removeWatchlist") : t("addWatchlist"), () => { if (needTrakt(item)) return; if (item.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(item); invalidate(); toast(inWl ? t("removeWatchlist") : t("inWatchlist")); renderTab(); }]];
+      [inWl ? removeLabel(item) : addLabel(item), () => { if (needList(item)) return; if (item.demo || data.mode() === "demo") demoNote(); data.toggleWatchlist(item); invalidate(); toast(inWl ? removeLabel(item) : inLabel(item)); renderTab(); }]];
     const seen = en ? data.isSeen(en) : item.kind === "movie" ? data.movieSeen(item) : null;
     if (seen != null) out.push([seen ? t("markUnseen") : t("markSeen"), () => {
       if ((en ? data.seenSource(en) : data.movieSeenSource(item)) === "bingr") { toast(t("seenInBingrNote")); return; }
@@ -872,12 +910,12 @@
       h("div", {class: "card-foot"}, h("button", {type: "button", class: "card-txt", onclick: open}, h("b", null, o.title || item.title), o.sub ? h("span", null, o.sub) : null), o.end || null));
   }
   function bookmarkBtn(item) {
-    const b = h("button", {type: "button", class: "check mark", "aria-pressed": String(data.inWatchlist(item)), "aria-label": t("addWatchlist") + ": " + item.title});
+    const b = h("button", {type: "button", class: "check mark", "aria-pressed": String(data.inWatchlist(item)), "aria-label": addLabel(item) + ": " + item.title});
     const draw = on => b.replaceChildren(icon(on ? "check" : "plus", 20, 2.6));
     draw(data.inWatchlist(item));
     b.onclick = ev => {
-      ev.stopPropagation(); if (needTrakt(item)) return; if (item.demo || data.mode() === "demo") demoNote();
-      const on = data.toggleWatchlist(item); invalidate(); b.setAttribute("aria-pressed", String(on)); draw(on); toast(on ? t("inWatchlist") : t("removeWatchlist"));
+      ev.stopPropagation(); if (needList(item)) return; if (item.demo || data.mode() === "demo") demoNote();
+      const on = data.toggleWatchlist(item); invalidate(); b.setAttribute("aria-pressed", String(on)); draw(on); toast(on ? inLabel(item) : removeLabel(item));
     };
     return b;
   }
@@ -1281,7 +1319,7 @@
     if (changed) toShell("tab", {id: tab});
   }
   window.addEventListener("hashchange", () => route());
-  window.addEventListener("online", () => { invalidate(); if (engine.linked()) void engine.tick(); });
+  window.addEventListener("online", () => { invalidate(); if (engine.linked()) void engine.tick(); void syncMyList(); });
   document.addEventListener("visibilitychange", () => { if (!document.hidden) { if (S.profile && !S.gated && Date.now() - (S.bingrAt || 0) > 10 * 60000) void loadBingr(S.profile); void revalidate(); if (engine.linked() && !S.gated) void engine.tick(); } });
   wideMQ.addEventListener?.("change", () => { renderChrome(); if (S.routed) renderTab(); });
   // zoeken: ⌘K / Ctrl+K en "/" (buiten invoervelden)
