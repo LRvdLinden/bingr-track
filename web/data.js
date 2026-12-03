@@ -110,10 +110,26 @@
       return on;
     }
     const mtype = item => item.kind === "movie" ? "movies" : "shows";
-    function inWatchlist(item) { return item.demo ? demoState.watchlist.has(item.title) : engine.isListed(mtype(item), item.ids); }
+    // Kijklijst = Trakt-watchlist en Mijn lijst van het Bingr-account (TMDB-titel zonder server). Een wijziging geldt voor beide; de Bingr-kant
+    // wordt meteen getoond (`listOverride`) tot de Bingr-index het zelf weet.
+    const listOverride = new Map();   // "movie:tmdb:603" → true/false
+    const listKey = item => { const n = Number(item?.ids?.tmdb); return Number.isSafeInteger(n) && n > 0 ? (item.kind === "movie" ? "movie" : "show") + ":tmdb:" + n : null; };
+    function inMyList(item) {
+      if (item.demo) return false;
+      const k = listKey(item);
+      if (k && listOverride.has(k)) return listOverride.get(k);
+      return Boolean(bingr()?.inMyList?.(item));
+    }
+    const onTraktList = item => !item.demo && engine.isListed(mtype(item), item.ids);
+    /** Kan Mijn lijst van Bingr voor deze titel bijgewerkt worden (Bingr-sessie, profiel, TMDB-id)? */
+    const canMyList = item => !item.demo && Boolean(listKey(item)) && Boolean(deps.mylist?.ready());
+    const setListOverride = (key, on) => { on == null ? listOverride.delete(key) : listOverride.set(key, Boolean(on)); };
+    function inWatchlist(item) { return item.demo ? demoState.watchlist.has(item.title) : onTraktList(item) || inMyList(item); }
     function toggleWatchlist(item, on = !inWatchlist(item)) {
       if (item.demo) { on ? demoState.watchlist.add(item.title) : demoState.watchlist.delete(item.title); return on; }
-      engine.setWatchlist(mtype(item), item.ids, on); return on;
+      if (mode() === "live") engine.setWatchlist(mtype(item), item.ids, on);
+      if (canMyList(item)) { const k = listKey(item); listOverride.set(k, on); deps.mylist.set(item, on, k); }
+      return on;
     }
     function ratingOf(item) { return item.demo ? demoState.ratings.get(item.title) || 0 : engine.ratingOf(mtype(item), item.ids); }
     function setRating(item, value) {
@@ -450,7 +466,7 @@
       return out;
     }
 
-    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, topShows, seenSource, movieSeenSource, inBingr, calendar, discover,
+    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, inMyList, onTraktList, canMyList, listKey, setListOverride, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, topShows, seenSource, movieSeenSource, inBingr, calendar, discover,
       continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
       watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, ratingsFor, seasonsOf, episodesOf, clearProgress: () => progressCache.clear()};
   }

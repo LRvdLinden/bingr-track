@@ -30,6 +30,7 @@ with sync_playwright() as p:
     AUTH = {"mode": "ok"}
     BTRAKT = {"mode": "none"}   # Trakt-koppeling in het Bingr-account: linked | expired | none
     PUTS = []                      # put_state-aanroepen naar Bingr (sectie, data)
+    P1 = {"doc": None, "fail": False}   # profile.p1 op de nepserver: wat put_state schrijft komt bij get_state terug; fail = 503 op put_state
     log = []   # alle verzoeken naar Supabase, Trakt, TMDB en title-meta (voor de poortcontrole)
     SEED = "localStorage.setItem('track.onboarded','1'); localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'a@b.c'}})); localStorage.setItem('track.bingr.profile','p1');" % UID
     ONB = "localStorage.setItem('track.onboarded','1');"   # onboarding al gezien (eerste-start-test hieronder zet dit niet)
@@ -49,9 +50,13 @@ with sync_playwright() as p:
             elif act == "get_state" and "connections" in (body.get("sections") or []):
                 exp = "2020-01-01T00:00:00Z" if BTRAKT["mode"] == "expired" else "2099-01-01T00:00:00Z"
                 out = {"sections": {"connections": {"data": {"trakt": {"accessToken": "BA", "refreshToken": "BR", "expiresAt": exp, "username": "x"}, "opensubtitles": {"token": "os"}, "updatedAt": "2026-11-01T10:00:00Z"}}}} if BTRAKT["mode"] != "none" else {"sections": {}}
-            elif act == "put_state": PUTS.append((body.get("section"), body.get("data"))); out = {"ok": True, "updatedAt": "2026-11-30T10:00:00Z"}
+            elif act == "put_state" and P1["fail"] and body.get("section") == "profile.p1": return route.fulfill(status=503, headers=h, content_type="application/json", body="{}")
+            elif act == "put_state":
+                PUTS.append((body.get("section"), body.get("data")))
+                if body.get("section") == "profile.p1": P1["doc"] = body.get("data")
+                out = {"ok": True, "updatedAt": "2026-11-30T10:00:00Z"}
             elif act == "get_state" and "profile.p1" in (body.get("sections") or []): out = {"sections": {
-                "profile.p1": {"data": {"myList": [{"id": "srv|s9", "at": "2026-11-01T10:00:00Z"}], "watched": [{"id": "w:e:tmdb:101|1-3", "at": "2026-11-02T10:00:00Z"}]}},
+                "profile.p1": {"data": P1["doc"] or {"myList": [{"id": "srv|s9", "at": "2026-11-01T10:00:00Z"}], "watched": [{"id": "w:e:tmdb:101|1-3", "at": "2026-11-02T10:00:00Z"}]}},
                 "catalogmeta": {"data": {"items": {"srv|s9": {"t": "Trendserie", "y": 2024, "k": "series", "tmdb": 105}}}}}}
             elif act == "get_state": out = {"sections": {"profile.p2": {"data": {"pin": "1234"}}}}
             else: out = {}
@@ -461,6 +466,22 @@ with sync_playwright() as p:
     pg.click('.tabbar a[data-tab="instellingen"]'); pg.wait_for_timeout(300)
     check("via Bingr" in pg.locator('[data-trakt-value]').inner_text(), "live: Trakt gekoppeld via Bingr in Instellingen")
     check(not errs, "live: geen scriptfouten: " + "; ".join(errs[:3]))
+    # Kijklijst met Trakt gekoppeld: Trakt én Mijn lijst van Bingr tegelijk, met teksten die beide noemen
+    P1["doc"] = None; PUTS.clear(); posted.clear()
+    pg, errs = live_page(1280, 800, "#ontdekken")
+    pg.wait_for_selector("#sec-trending .card"); pg.locator("#sec-trending .card").first.hover()
+    pg.locator("#sec-trending .kebab").first.click(); pg.wait_for_selector(".menu .m-item")
+    items = [x.strip() for x in pg.locator(".menu .m-item").all_inner_texts()]
+    check("Van kijklijst en Mijn lijst halen" in items, "mijn lijst: menu noemt kijklijst en Mijn lijst (titel staat al in Mijn lijst)")
+    pg.locator('.menu .m-item:has-text("Van kijklijst en Mijn lijst halen")').click(); pg.wait_for_timeout(2800)
+    check(any(p == "/sync/watchlist/remove" for p, d in posted), "mijn lijst: Trakt-watchlist wordt ook bijgewerkt")
+    p1 = [d for sec, d in PUTS if sec == "profile.p1"]
+    check(len(p1) == 1 and not p1[0]["myList"], "mijn lijst: en Mijn lijst van Bingr, in dezelfde actie")
+    pg.locator("#sec-trending .card").first.hover(); pg.locator("#sec-trending .kebab").first.click(); pg.wait_for_selector(".menu .m-item")
+    check("Aan kijklijst en Mijn lijst" in [x.strip() for x in pg.locator(".menu .m-item").all_inner_texts()], "mijn lijst: daarna staat er Aan kijklijst en Mijn lijst")
+    pg.keyboard.press("Escape")
+    check(not errs, "mijn lijst: geen scriptfouten (met Trakt): " + "; ".join(errs[:3]))
+    P1["doc"] = None
     # Trakt komt uit het Bingr-account: verlopen token wordt ververst en teruggezet; niet gekoppeld geeft de melding
     posted.clear(); PUTS.clear(); BTRAKT["mode"] = "expired"
     pg, errs = live_page(390, 844, "?shell=ios#instellingen", seed=False)
@@ -474,12 +495,28 @@ with sync_playwright() as p:
     pg, errs = live_page(390, 844, "?shell=ios#ontdekken", seed=False)
     pg.wait_for_selector("#sec-trending .card-art"); pg.locator("#sec-trending .card-art").first.click(); pg.wait_for_selector(".sheet .actions")
     pg.wait_for_selector(".sheet .rt"); check("8.5" in pg.locator(".sheet .rt").inner_text(), "bingr: beoordelingen werken zonder Trakt-koppeling")
-    pg.locator('.sheet .actions button:has-text("kijklijst")').first.click(); pg.wait_for_timeout(500)
-    check(pg.locator('.sheet a[href="https://bingr.online/account/"]').count() >= 1 and "Mijn Bingr" in pg.locator(".sheet").last.inner_text(), "bingr: kijklijst zonder Trakt toont de melding met Open Bingr")
+    # Kijklijst zonder Trakt werkt via Mijn lijst van Bingr: de titel staat er al (server-sleutel via catalogmeta), uitzetten haalt hem weg, aanzetten schrijft de TMDB-titel
+    wl = pg.locator(".sheet .actions button[aria-pressed]").first
+    check(wl.inner_text().strip() == "✓ In Mijn lijst" and wl.get_attribute("aria-pressed") == "true", "mijn lijst: titel uit Mijn lijst toont ✓ In Mijn lijst (zonder Trakt)")
+    PUTS.clear(); wl.click(); pg.wait_for_timeout(900)
+    check(pg.locator(".sheet").count() == 1 and pg.locator('.sheet a[href="https://bingr.online/account/"]').count() == 0, "mijn lijst: zonder Trakt geen koppelmelding bij Kijklijst")
+    p1 = [d for sec, d in PUTS if sec == "profile.p1"]
+    check(len(p1) == 1 and not p1[0]["myList"] and "srv|s9" in p1[0]["removed"]["myList"] and p1[0]["watched"], "mijn lijst: uitzetten haalt de server-sleutel weg (rest van het profiel blijft)")
+    check(wl.inner_text().strip() == "+ Aan Mijn lijst" and wl.get_attribute("aria-pressed") == "false", "mijn lijst: knop wordt + Aan Mijn lijst")
+    PUTS.clear(); wl.click(); pg.wait_for_timeout(900)
+    p1 = [d for sec, d in PUTS if sec == "profile.p1"]
+    check(len(p1) == 1 and [e["id"].split("|")[1] for e in p1[0]["myList"]] == ["tmdb-tv-105"] and p1[0]["myList"][0]["id"].split("|")[0], "mijn lijst: aanzetten schrijft <server>|tmdb-tv-105")
+    check(wl.inner_text().strip() == "✓ In Mijn lijst", "mijn lijst: knop toont meteen ✓ In Mijn lijst")
+    P1["fail"] = True; PUTS.clear(); wl.click(); pg.wait_for_timeout(900)
+    check("Mijn lijst in Bingr is nog niet bijgewerkt" in pg.locator("#toast").inner_text(), "mijn lijst: bij een Bingr-fout een korte melding")
+    check(wl.inner_text().strip() == "+ Aan Mijn lijst", "mijn lijst: weergave blijft de gekozen stand tonen tijdens het wachten")
+    P1["fail"] = False; pg.evaluate("window.dispatchEvent(new Event('online'))"); pg.wait_for_timeout(1500)
+    p1 = [d for sec, d in PUTS if sec == "profile.p1"]
+    check(len(p1) == 1 and not p1[0]["myList"] and any(k.endswith("|tmdb-tv-105") for k in p1[0]["removed"]["myList"]), "mijn lijst: wachtrij wordt opnieuw geprobeerd zodra het weer kan")
     pg.keyboard.press("Escape"); pg.keyboard.press("Escape")
     pg.goto(pg.url.split("#")[0] + "#instellingen"); pg.wait_for_timeout(600)
     check("Niet gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "bingr: zonder koppeling in Bingr staat Track op niet gekoppeld")
-    check(not [1 for sec, d in PUTS if d and d.get("trakt") is None], "bingr: Track schrijft nooit trakt:null naar Bingr")
+    check(not [1 for sec, d in PUTS if sec == "connections" and d and d.get("trakt") is None], "bingr: Track schrijft nooit trakt:null naar Bingr")
     check(not errs, "bingr: geen scriptfouten (niet gekoppeld): " + "; ".join(errs[:3]))
     # ---- onboarding: eerste start, overslaan, taal, offline-terugval ----
     BTRAKT["mode"] = "none"
