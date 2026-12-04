@@ -253,6 +253,19 @@ jobs:
           # controle: staan de rechten nu goed? (alleen bestandsnamen en rechten in het log)
           lftp -e "set cmd:fail-exit false; $base; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; cd \"$TARGET\"; cls -l; bye" 2>/dev/null | awk '{print $1, $NF}' | grep -E "app.html|index.html|landing|wordmark|trakt-logomark" || true
 
+      - name: Diagnose HTTP-antwoorden (alleen statuscodes en niet-gevoelige kopregels)
+        if: always() && steps.check.outputs.skip != '1'
+        run: |
+          sleep 5
+          url=https://track.bingr.online
+          for p in "/" "/app.html" "/app.html?x=$RANDOM" "/app.js" "/landing.js" "/track.css" "/index.html" "/robots.txt" "/bestaat-niet.html" "/bestaat-niet.txt"; do
+            printf '%s -> ' "$p"
+            curl -s -D /tmp/h.txt -o /tmp/b.txt --max-time 20 -w '%{http_code} %{size_download} bytes\n' "$url$p" || echo "geen antwoord"
+            grep -iE '^(server|content-type|content-length|age|cf-cache-status|x-cache|x-litespeed-cache|x-powered-by|via|cache-control|location):' /tmp/h.txt | tr -d '\r' | sed 's/^/    /' || true
+          done
+          echo "--- begin van het antwoord op /app.html (max 300 tekens) ---"
+          curl -s --max-time 20 "$url/app.html" | head -c 300 | tr '\n' ' ' | sed 's/$/\n/'
+
       - name: Controleren of track.bingr.online de webapp toont
         if: steps.check.outputs.skip != '1' && success()
         run: |
