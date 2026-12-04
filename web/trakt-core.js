@@ -44,6 +44,7 @@
     let lastSync = 0, lastError = "", lastActivities = null;
     let episodesLoaded = false, shareDirty = false;
     let pausedUntil = 0, rateUntil = 0, lastWrite = 0;
+    let refreshFail = "";   // reden van de laatste mislukte verversing ("" = geen): nosecret, network, <HTTP-status>
     let writeChain = Promise.resolve();
     const watched = {movies: new Set(), episodes: new Set(), shows: new Set()};
     const ratings = new Map();   // "m:tmdb:1" → 1-10
@@ -141,8 +142,9 @@
     function refresh() {
       if (refreshing) return refreshing;
       const creds = deps.getClient();
-      if (!session || !creds?.id) { return Promise.resolve(false); }
+      if (!session || !creds?.id) { refreshFail = session ? "noclient" : refreshFail; return Promise.resolve(false); }
       refreshing = (async () => {
+        refreshFail = "";
         if (await adoptNewer() && session.expiresAt - now() >= REFRESH_WINDOW) return true;   // een ander apparaat of Bingr was ons voor
         for (let round = 0; round < 2; round++) {
           const used = session.refresh_token;
@@ -151,15 +153,17 @@
           try {
             response = await deps.http(AUTH_BASE + "/oauth/token", {refresh_token: used, client_id: creds.id,
               ...(creds.secret ? {client_secret: creds.secret} : {}), redirect_uri: deps.redirectURI || "urn:ietf:wg:oauth:2.0:oob", grant_type: "refresh_token"}, {}, "POST");
-          } catch { return false; }   // netwerk: sessie blijft, later opnieuw
+          } catch { refreshFail = "network"; return false; }   // netwerk: sessie blijft, later opnieuw
           if (response.status === 200 && response.data?.access_token) {
             await setSessionQuiet(response.data, creds.id);
             shareDirty = true; await shareTokens();
             return true;
           }
+          refreshFail = String(response.status || "network");
+          if (!creds.secret) refreshFail += "-nosecret";
           if (response.status === 429) { holdFor(response); return false; }
           const rejected = response.data?.error === "invalid_grant" || (response.status === 401 && !response.data?.error);
-          if (![400, 401].includes(response.status) || !rejected) return false;
+          if (![400, 401].includes(response.status) || !rejected) { if (await adoptNewer() && session.expiresAt > now()) { refreshFail = ""; return true; } return false; }   // Bingr heeft misschien al een vers paar
           if (await adoptNewer()) { if (session.expiresAt - now() >= REFRESH_WINDOW) return true; continue; }   // Bingr heeft al een nieuwer paar
           if (session.refresh_token === used) { needsRelink = true; lastError = "relink"; emit(); }   // sessie NIET wissen
           return false;
@@ -222,7 +226,7 @@
         if (opts.auth === false) response = await deps.http(API_BASE + path, opts.body ?? null, headers, method);
         else {
           const t = await token(force);
-          if (!t) return {status: 401, data: null, relink: needsRelink};
+          if (!t) return {status: 401, data: null, relink: needsRelink, reason: needsRelink ? "relink" : session ? "refresh" : "unlinked", detail: refreshFail};
           response = await deps.http(API_BASE + path, opts.body ?? null, {...headers, Authorization: "Bearer " + t}, method);
         }
         if (response.status === 429) holdFor(response);

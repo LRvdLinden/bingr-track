@@ -84,7 +84,7 @@
     async function api(path, opts) {
       const r = await engine.api(path, opts);
       if (r.status >= 200 && r.status < 300) return r.data;
-      const err = new Error("trakt " + r.status); err.status = r.status; err.relink = Boolean(r.relink); throw err;
+      const err = new Error("trakt " + r.status); err.status = r.status; err.relink = Boolean(r.relink); err.reason = r.reason || ""; err.detail = r.detail || ""; throw err;
     }
     const pub = path => api(path, {auth: false});
     const seenKey = en => en.show.title + en.season + "x" + en.number;

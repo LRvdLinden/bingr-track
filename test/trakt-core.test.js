@@ -310,3 +310,50 @@ test("ophalen: afleveringen alleen bij verandering, anders extended=noseasons", 
   assert.equal(s.engine.isEpisodeWatched({tmdb: 1396}, 1, 1), true);   // afleveringen blijven bewaard
   assert.equal(s.engine.isWatched("shows", {tmdb: 1396}), true);
 });
+
+test("verlopen token + refresh zonder geheim (invalid_client): geen relink, duidelijke reden, sessie blijft", async () => {
+  const s = setup(({url}) => url.endsWith("/oauth/token") ? {status: 401, data: {error: "invalid_client"}} : ok([]));
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s, 1), "cid");
+  s.advance(5000);
+  const r = await s.engine.api("/sync/watched/shows");
+  assert.equal(r.status, 401);
+  assert.equal(r.relink, false);
+  assert.equal(r.reason, "refresh");
+  assert.equal(r.detail, "401");
+  assert.equal(s.engine.needsRelink, false);
+  assert.equal(s.engine.linked(), true);
+});
+
+test("verlopen token + netwerkfout bij verversen: reden refresh/network", async () => {
+  const s = setup(({url}) => { if (url.endsWith("/oauth/token")) throw new Error("offline"); return ok([]); });
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s, 1), "cid");
+  s.advance(5000);
+  const r = await s.engine.api("/sync/watched/shows");
+  assert.deepEqual([r.status, r.reason, r.detail], [401, "refresh", "network"]);
+});
+
+test("mislukte verversing: valt terug op het nieuwere paar uit Bingr", async () => {
+  let shared = null;
+  const files = new Map(); let t = 1_000_000_000_000; const calls = [];
+  const engine = createEngine({
+    now: () => t, timers: {setTimeout: () => 0, clearTimeout() {}}, sleep: async () => {},
+    getClient: () => ({id: "cid", secret: ""}),
+    loadSharedTokens: async () => shared,
+    store: {read: async k => files.get(k) ?? null, write: async (k, v) => { files.set(k, v); }, clear: async k => { files.delete(k); }},
+    http: async (url, body, headers) => { calls.push({url, headers}); return url.endsWith("/oauth/token") ? {status: 401, data: {error: "invalid_client"}} : ok([]); },
+  });
+  await engine.load("u1");
+  await engine.setSession({access_token: "OLD", refresh_token: "R", expires_in: 1, created_at: Math.floor(t / 1000)}, "cid");
+  t += 5000;
+  shared = {access_token: "NEW", refresh_token: "R2", expiresAt: t + 20 * 3600 * 1000};
+  const r = await engine.api("/sync/watched/shows");
+  assert.equal(r.status, 200);
+  assert.equal(calls.at(-1).headers.Authorization, "Bearer NEW");
+});
+
+test("zonder sessie: reden 'unlinked'", async () => {
+  const s = setup(() => ok([]));
+  await s.engine.load("u1");
+  const r = await s.engine.api("/sync/watched/shows");
+  assert.equal(r.reason, "unlinked");
+});

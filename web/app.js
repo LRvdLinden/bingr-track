@@ -157,6 +157,19 @@
   const clientID = () => S.traktCfg?.id || C.traktClientId || "";
   /** Trakt-koppeling van het Bingr-account mag alleen voor het hoofdprofiel (geen kinderprofiel, niet lokaal). */
   const canShareTrakt = () => Boolean(bingr.session && S.profile && !S.profile.local && S.profile.isMain === true && !S.profile.kids);
+  /** Trakt-sleutels van Bingr (alleen Lifetime). Mislukt het ophalen (rate limit, uitval), dan één nieuwe poging en daarna de laatst
+   *  bekende sleutels uit dit geheugen: zonder geheim kan Trakt geen verlopen token verversen. */
+  let lastTraktCfg = null;
+  async function loadTraktCfg() {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const c = await bingr.traktConfig(false);
+        if (c?.id) { lastTraktCfg = c; return c; }
+      } catch { /* Bingr-gegevens niet bereikbaar */ }
+      if (attempt === 0) await new Promise(r => setTimeout(r, 1500));
+    }
+    return lastTraktCfg;
+  }
   const sk = k => "track.v2." + S.scope + "." + k;
   // kluis van de schil: sleutel is gebruiker.profiel (sessie) of gebruiker.qprofiel (wachtrij)
   const vaultScope = k => { const [u, ...rest] = S.scope.split("."); return (u || "local") + "." + (k === "queue" ? "q" : "") + (rest.join("-") || "guest"); };
@@ -332,7 +345,7 @@
     store.set("track.bingr.profile", p ? p.id : "");
     if (p && !p.local) { S.gated = false; delete document.documentElement.dataset.gate; layer.querySelectorAll(".gate").forEach(n => n.remove()); }
     if (p && bingr.session && !p.kids) {
-      try { S.traktCfg = await bingr.traktConfig(false); } catch { /* Bingr-gegevens niet bereikbaar: verder zonder */ }
+      S.traktCfg = await loadTraktCfg();
       try { await engine.syncShared(); } catch { /* geen Bingr-koppeling te lezen */ }
     }
     S.viaBingr = engine.linked();
@@ -483,7 +496,7 @@
     try { Object.keys(localStorage).filter(k => /^track\.(v2|bingr|oauth|pin)\b/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* geen opslag */ }
     try { Object.keys(sessionStorage).filter(k => k.startsWith("track.pin.")).forEach(k => sessionStorage.removeItem(k)); } catch { /* geen sessie-opslag */ }
     mem.clear(); invalidate(); posterCache.clear(); photoCache.clear();
-    Object.assign(S, {profile: null, profiles: null, scope: "local", traktCfg: null, viaBingr: false, listOpen: null, routed: false, discQuery: ""});
+    lastTraktCfg = null; Object.assign(S, {profile: null, profiles: null, scope: "local", traktCfg: null, viaBingr: false, listOpen: null, routed: false, discQuery: ""});
     await engine.load("");
   }
   async function doLogout() {
@@ -830,7 +843,9 @@
   const skelCards = (kind, n = 5) => h("div", {class: "hrow " + kind}, Array.from({length: n}, () => h("div", {class: "card " + kind + " sk"}, h("div", {class: "skel art"}), h("div", {class: "skel line"}), h("div", {class: "skel line s"}))));
   const skel = (hgt, n = 1) => Array.from({length: n}, () => { const s = h("div", {class: "skel"}); s.style.height = hgt + "px"; return s; });
   function errorBox(e, retry) {
-    return h("div", {class: "note"}, h("span", null, e?.relink ? t("err_relink") : t("loadFailed")), h("button", {type: "button", class: "btn sm", onclick: retry}, t("retry")));
+    const text = e?.relink ? t("err_relink") : e?.reason === "refresh" ? t("err_refresh") : t("loadFailed");
+    const code = [e?.status, e?.reason, e?.detail].filter(Boolean).join(" · ");   // korte foutcode om zulke gevallen te herkennen
+    return h("div", {class: "note"}, h("span", null, text), code ? h("small", {class: "err-code"}, " (" + code + ")") : null, h("button", {type: "button", class: "btn sm", onclick: retry}, t("retry")));
   }
   function demoBanner() {
     if (data.mode() === "live") return null;
