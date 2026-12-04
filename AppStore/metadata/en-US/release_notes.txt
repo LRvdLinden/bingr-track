@@ -5,5 +5,7 @@ Welcome to BingrTrack 1.0
 • Ratings from Trakt, IMDb, TMDB and Rotten Tomatoes on a title page.
 • “Watched in Bingr” shows what you have already watched in Bingr; BingrTrack never changes Bingr.
 • New introduction on first launch: welcome, explanation and sign-in with your Bingr account.
+• Your watchlist also works without Trakt and stays in sync with My List in Bingr.
+• With a single profile, BingrTrack opens it directly after sign-in.
 • Face ID can optionally be switched on in Settings.
 • Available in 11 languages.

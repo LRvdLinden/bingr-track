@@ -1,6 +1,6 @@
-# BingrTrack: App-informatie voor App Store Connect (versie 1.0.0, build 13)
+# BingrTrack: App-informatie voor App Store Connect (versie 1.0.0, build 17)
 
-Afgeleid uit de code van build 13 (`project.yml`, `TrackVersion.xcconfig`, `Apple/`, `web/`, `docs/SHELL.md`). Velden die alleen Léon kan invullen staan als **TODO**.
+Afgeleid uit de code van build 17 (`project.yml`, `TrackVersion.xcconfig`, `Apple/`, `web/`, `docs/SHELL.md`). Velden die alleen Léon kan invullen staan als **TODO**.
 
 ## Algemene informatie (General Information)
 
@@ -11,7 +11,7 @@ Afgeleid uit de code van build 13 (`project.yml`, `TrackVersion.xcconfig`, `Appl
 | SKU | `nl.lrvdlinden.bingrtrack` (of de SKU in ASC) |
 | Apple ID | TODO: Léon vult in na het aanmaken van het app-record |
 | Team ID | EU3UY476T6 |
-| Versie / build | 1.0.0 / 13 |
+| Versie / build | 1.0.0 / 17 |
 | Primary Language | Dutch (nl-NL) |
 | App-talen | Engels, Nederlands, Duits, Frans, Spaans, Italiaans, Portugees, Turks, Pools, Arabisch, Chinees (vereenvoudigd): `CFBundleLocalizations` |
 | Platforms | iPhone en iPad (`TARGETED_DEVICE_FAMILY 1,2`, iOS 17.0). Geen Mac (ook niet als iPad-app), geen Apple TV, geen Watch |
@@ -31,7 +31,7 @@ Afgeleid uit de code van build 13 (`project.yml`, `TrackVersion.xcconfig`, `Appl
 **Does your app contain, show, or access third-party content? → Yes.**
 - Titelinformatie, beoordelingen en afbeeldingen komen van Trakt (api.trakt.tv) en TMDB (image.tmdb.org en via de Bingr-backend); scores van IMDb en Rotten Tomatoes via Trakt. BingrTrack speelt zelf geen video of audio af.
 - TMDB vraagt bronvermelding: "This product uses the TMDB API but is not endorsed or certified by TMDB." Die staat in de beschrijving (NL en EN), maar **nog niet in de app zelf**. **TODO (code):** voeg de vermelding toe in Instellingen in een volgende build (TMDB-voorwaarden).
-- Geen Trakt-logo's en geen posters van derden in de winkelafbeeldingen: de covers in `screenshots/` zijn de rechtenvrije demo-covers van Bingr (verzonnen titels).
+- Geen Trakt-logo's in de winkelafbeeldingen. De en-US-screenshots 02-06 (build 17) tonen echte TMDB-posters en titels (op verzoek van Léon, met de TMDB-bronvermelding in de beschrijving); let op het review-risico rond rechten op posters van derden. Screenshot 01 en de nl-NL-set gebruiken nog de rechtenvrije demo-covers van Bingr.
 
 ### Age Rating (vragenlijst)
 De app toont titels en omschrijvingen van series en films van derden (Trakt/TMDB), maar bevat zelf geen mediacontent.
@@ -40,7 +40,7 @@ De app toont titels en omschrijvingen van series en films van derden (Trakt/TMDB
 
 ## App Privacy (privacylabel)
 
-**Tracking: No** (geen ATT, geen advertenties, geen analytics-SDK's, geen externe SDK's; er is **geen** `PrivacyInfo.xcprivacy` in de repo).
+**Tracking: No** (geen ATT, geen advertenties, geen analytics-SDK's, geen externe SDK's; de repo heeft `Apple/PrivacyInfo.xcprivacy`).
 
 Gegevens die naar de Bingr-backend (Supabase, van PixelForges) gaan:
 
@@ -54,7 +54,7 @@ Niet verzameld door de ontwikkelaar: naam (alleen profielnamen worden gelezen), 
 Derden: Trakt (rechtstreeks vanaf het toestel, met het token uit het Bingr-account; Trakt is eigen verantwoordelijke) en TMDB (afbeeldingen, ziet IP-adres). De ontwikkelaar ontvangt die gegevens niet.
 Op het toestel: Bingr-sessie in lokale opslag van de webweergave; Trakt-token en (optioneel) Face ID-sessie in de Keychain.
 
-> **TODO (code):** de app gebruikt `UserDefaults` (o.a. Face ID-voorkeur en beoordelingsvraag). Apple vraagt hiervoor een `PrivacyInfo.xcprivacy` met `NSPrivacyAccessedAPICategoryUserDefaults` (reden `CA92.1`) en `NSPrivacyTracking = false`. Voeg die toe in een volgende build, anders kan de upload een waarschuwing geven.
+> Controlepunt: `Apple/PrivacyInfo.xcprivacy` staat in de repo (UserDefaults, `CA92.1`, `NSPrivacyTracking = false`). Het manifest noemt "Other User Content" nog niet, terwijl het privacylabel dat wel doet: bij de volgende build nakijken.
 
 Privacyteksten: `metadata/privacy/privacy-policy-nl.txt` en `-en.txt`. Geen Apple TV-app, dus geen Apple TV-privacyveld.
 

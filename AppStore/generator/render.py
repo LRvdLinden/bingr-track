@@ -49,6 +49,23 @@ EN_TEXT = {"Aan de rand": "On the Edge", "Eb": "Ebb", "Terug": "Return", "De gas
            "Slot": "Closing", "Het eiland": "The Island", "Spiegel": "Mirror", "Weekendseries": "Weekend shows", "Beste Nederlandse series": "Best Dutch shows",
            "Films voor een regenachtige zondag": "Films for a rainy Sunday", "Samen kijken": "Watching together", "seriefan": "showfan", "filmavond": "movienight"}
 
+# Echte TMDB-covers (build 17, op verzoek van Léon): REAL=<map met movies/<id>.jpg en tv/<id>.jpg van tools/fetch_tmdb_covers.py (bingr-website)>.
+# Dan krijgt elke demo-titel een echte poster en de echte titel erbij (alleen en-US wordt zo gerenderd).
+REAL = os.environ.get("REAL")
+REAL_MAP = {  # demo-titel: (covernaam, echte titel, soort, TMDB-id)
+    "De Wachters": ("wolfsuur", "Blade Runner 2099", "tv", 171802), "Noordlicht": ("noordlicht", "The Devil's Hour", "tv", 157061),
+    "Zoutmeer": ("kustlijn", "Trinity", "tv", 294607), "Het Veerhuis": ("erfenis", "Pride and Prejudice", "tv", 288672),
+    "Late Gasten": ("stillestad", "Dexter: Resurrection", "tv", 259909), "Glasbloem": ("glas", "The Body", "tv", 291507),
+    "Stille Haven": ("haven", "Fool Night", "tv", 326247), "Oostenwind": ("diepzee", "12 12 12", "tv", 254630),
+    "De Vuurtoren": ("vuurlinie", "Percy Jackson and the Olympians", "tv", 103540), "Wintertuin": ("piraten", "The Rings of Power", "tv", 84773),
+    "De Kapitein": ("ekster", "Dune: Part Three", "movies", 1170608), "Zeven Dagen": ("archief", "The Odyssey", "movies", 1368337),
+    "Nachtrit": ("nachtrit", "Spider-Man: Brand New Day", "movies", 969681), "Rode Dageraad": ("polder", "Avengers: Doomsday", "movies", 1003596),
+    "Pier 9": ("stationzero", "Hunger Games: Sunrise", "movies", 1300968),
+}
+if REAL:
+    TITLES = {k: (v[0], v[1], v[1]) for k, v in REAL_MAP.items()}
+    REAL_PATH = {v[0]: os.path.join(REAL, v[2], "%d.jpg" % v[3]) for v in REAL_MAP.values()}
+
 class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 
@@ -63,7 +80,7 @@ def prepare(tmp, lang):
     open(os.path.join(d, "data.js"), "w", encoding="utf-8").write(js)
     os.makedirs(os.path.join(d, "__cover"))
     for key in {v[0] for v in TITLES.values()}:
-        im = Image.open(os.path.join(COVERS, lang, key + ".webp")).convert("RGB")
+        im = Image.open(REAL_PATH[key] if REAL else os.path.join(COVERS, lang, key + ".webp")).convert("RGB")
         im.save(os.path.join(d, "__cover", key + ".jpg"), quality=92)
         w, h = im.size; ch = int(w * 9 / 16); y0 = int((h - ch) * .45)
         im.crop((0, y0, w, y0 + ch)).resize((780, int(780 * 9 / 16))).save(os.path.join(d, "__cover", key + "_b.jpg"), quality=90)
@@ -79,7 +96,7 @@ COVER_JS = """
 
 UID = "11111111-2222-3333-4444-555555555555"
 HDR = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
-CFG = "window.TRACK_CONFIG={traktClientId:'%s',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'13'};"
+CFG = "window.TRACK_CONFIG={traktClientId:'%s',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'17'};"
 SEED = ("localStorage.setItem('track.onboarded','1'); localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'demo@example.invalid'}})); localStorage.setItem('track.bingr.profile','p1');" % UID)
 LIVE_TOKEN = "localStorage.setItem('track.v2.%s.p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}));" % UID
 
@@ -143,6 +160,7 @@ def capture(b, base, kind, lang, locale, dev):
     pg = ctx.new_page()
     live = kind in ("beoordelingen", "onboarding")
     trend = [("Noordlicht", "Northlight"), ("Wolfsuur", "Wolfshade"), ("kustlijn", "Coastline")]
+    if REAL: trend = [(REAL_MAP[n][1], REAL_MAP[n][1]) for n in ("Noordlicht", "De Wachters", "Zoutmeer")]
     API["/shows/trending"] = [{"watchers": 9 - i, "show": show(t[0 if lang == "nl" else 1], 5 + i)} for i, t in enumerate(trend)]
     def other(r):
         u = r.request.url
