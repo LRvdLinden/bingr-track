@@ -35,7 +35,10 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="landing.css">
+<link rel="stylesheet" href="consent.css">
 <script defer src="landing.js"></script>
+<script defer src="wall.js"></script>
+<script defer src="consent.js" data-base="https://bingr.online/"></script>
 </head>
 <body>
 <header class="top">
@@ -46,9 +49,9 @@
   </div>
 </header>
 
-<main id="main">
-  <section class="hero">
-    <p class="eyebrow"><span data-l="nl">De metgezel van Bingr</span><span data-l="en" hidden>Bingr’s companion</span></p>
+<header class="hero">
+  <div class="wall" aria-hidden="true"></div>
+  <div class="wrap">
     <h1><span data-l="nl">Alles wat je kijkt, op één plek.</span><span data-l="en" hidden>Everything you watch, in one place.</span></h1>
     <p class="lead"><span data-l="nl">BingrTrack houdt bij wat je kijkt, laat zien wat er nieuw uitkomt en bewaart wat je nog wilt zien. Je kijkt in Bingr, BingrTrack onthoudt de rest.</span><span data-l="en" hidden>BingrTrack keeps track of what you watch, shows what’s new and keeps what you still want to see. You watch in Bingr, BingrTrack remembers the rest.</span></p>
     <div class="cta">
@@ -61,8 +64,10 @@
     </p>
     <p class="note"><span data-l="nl">Android-testversie: open het bestand op je telefoon of tablet en sta installeren uit deze bron toe.</span><span data-l="en" hidden>Android test version: open the file on your phone or tablet and allow installing from this source.</span></p>
     <p class="note"><span data-l="nl">Inloggen doe je met je Bingr-account. Trakt is optioneel.</span><span data-l="en" hidden>You sign in with your Bingr account. Trakt is optional.</span></p>
-  </section>
+  </div>
+</header>
 
+<main id="main">
   <section class="shots-sec" aria-labelledby="h-shots">
     <h2 id="h-shots"><span data-l="nl">Zo ziet BingrTrack eruit</span><span data-l="en" hidden>This is BingrTrack</span></h2>
     <p class="sub"><span data-l="nl">Verder kijken, de agenda van nieuwe afleveringen en je lijsten, op je telefoon en in je browser. Voorbeeldgegevens.</span><span data-l="en" hidden>Continue watching, the calendar of new episodes and your lists, on your phone and in your browser. Sample data.</span></p>
@@ -123,6 +128,7 @@
   <img src="wordmark-track.svg" alt="" width="114" height="20">
   <p><span data-l="nl">BingrTrack is de metgezel van Bingr, gemaakt door PixelForges.</span><span data-l="en" hidden>BingrTrack is Bingr’s companion, made by PixelForges.</span></p>
   <p class="links"><a href="https://bingr.online/">bingr.online</a> · <a href="https://support.bingr.online/"><span data-l="nl">Support</span><span data-l="en" hidden>Support</span></a></p>
+  <p class="tmdb"><span data-l="nl">Film- en seriegegevens en afbeeldingen: <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>. Dit product gebruikt de TMDB API maar is niet goedgekeurd of gecertificeerd door TMDB.</span><span data-l="en" hidden>Film and TV data and images: <a href="https://www.themoviedb.org/" rel="noopener">TMDB</a>. This product uses the TMDB API but is not endorsed or certified by TMDB.</span></p>
 </footer>
 <noscript><p class="ns">BingrTrack: <a href="app.html">app.html</a></p></noscript>
 </body>

@@ -22,7 +22,6 @@ img{max-width:100%;height:auto;display:block}
 .btn.ghost:hover{background:#ffffff14}
 .btn.small{min-height:40px;padding:0 18px;font-size:15px}
 main,.foot{width:100%;max-width:var(--max);margin:0 auto;padding-left:max(var(--g),env(safe-area-inset-left));padding-right:max(var(--g),env(safe-area-inset-right))}
-.hero{padding:72px 0 56px;text-align:center;background:radial-gradient(ellipse 70% 60% at 50% 0%,rgba(229,9,20,.28) 0%,rgba(229,9,20,0) 70%)}
 .eyebrow{margin:0 0 14px;color:var(--red-hi);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:13px}
 h1{margin:0 auto;max-width:18ch;font-size:clamp(34px,6.4vw,64px);line-height:1.05;letter-spacing:-.03em;font-weight:800;text-wrap:balance}
 .lead{margin:22px auto 0;max-width:60ch;color:var(--sub);font-size:clamp(17px,2.4vw,20px)}
@@ -46,7 +45,7 @@ h2{margin:0 0 22px;font-size:clamp(26px,4vw,36px);letter-spacing:-.02em;line-hei
 .ns{padding:16px var(--g)}
 @media (max-width:700px){
   .grid{grid-template-columns:minmax(0,1fr)}
-  .hero{padding:48px 0 40px}
+  .hero{padding:96px 0 48px}
   .logo-link img{height:24px}
   .btn{width:100%;max-width:340px}
   .btn.small{width:auto}
@@ -70,3 +69,27 @@ html[lang="ar"]{direction:rtl}
 .shots figcaption{font-size:14px;color:var(--sub);margin-top:10px}
 .shots figcaption b{color:#fff;font-weight:600}
 @media(max-width:600px){.shots img{height:340px}}
+
+/* hero: schuine wand van echte covers die omhoog loopt (zelfde opbouw als bingr.online; kolommen maakt wall.js) */
+.hero{position:relative;min-height:min(86svh,860px);display:flex;align-items:center;padding:96px 0 64px;overflow:hidden;isolation:isolate;text-align:center}
+.hero .wrap{width:100%;max-width:var(--max);margin:0 auto;padding-left:max(var(--g),env(safe-area-inset-left));padding-right:max(var(--g),env(safe-area-inset-right))}
+.wall{position:absolute;top:-34%;bottom:-34%;left:-14%;right:-14%;z-index:-2;display:flex;align-items:flex-start;gap:18px;transform:rotate(-12deg);transform-origin:center;animation:wallIn 1.4s ease-out both}
+.wall .col{flex:none;width:clamp(150px,12.5vw,200px);display:flex;flex-direction:column;gap:18px;padding-bottom:18px;animation:up var(--t,70s) linear infinite;will-change:transform}
+.wall .col:nth-child(even){margin-top:-150px}
+.wall .col:nth-child(3n){margin-top:-60px}
+.wall img{display:block;width:100%;height:auto;aspect-ratio:2/3;border-radius:10px;background:#141414;box-shadow:0 14px 30px #0000008c,0 0 0 1px #ffffff14}
+.hero.off .wall .col{animation-play-state:paused}
+.hero::before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(ellipse 60% 64% at 50% 52%,#000000f0 0%,#000000d9 48%,#00000080 80%,#00000033 100%),linear-gradient(180deg,#000000d9 0%,#0000 22%,#0000 75%,#000 100%)}
+.hero h1{font-size:clamp(40px,6.6vw,80px);font-weight:900;line-height:1.02;letter-spacing:-.035em;max-width:15ch}
+.hero h1::after{content:"";display:block;width:min(260px,40%);height:8px;border-radius:8px;background:var(--red);margin:22px auto 0;box-shadow:0 0 28px #e50914aa;animation:barIn .9s cubic-bezier(.2,.8,.2,1) .55s both}
+.hero .lead{color:#e2e2e2;max-width:62ch}
+.hero .note{color:#b9b9bf}
+.hero .wrap>*{animation:rise .8s cubic-bezier(.2,.8,.2,1) both}
+.hero .wrap>:nth-child(2){animation-delay:.5s}.hero .wrap>:nth-child(3){animation-delay:.62s}.hero .wrap>:nth-child(4){animation-delay:.72s}.hero .wrap>:nth-child(5){animation-delay:.82s}.hero .wrap>:nth-child(6){animation-delay:.94s}
+@keyframes up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
+@keyframes wallIn{from{opacity:0}to{opacity:1}}
+@keyframes rise{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+@keyframes barIn{from{transform:scaleX(0)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.wall,.wall .col,.hero .wrap>*,.hero h1::after{animation:none!important}}
+.tmdb{max-width:70ch;font-size:13px}
+@media (max-width:480px){.top .btn.small{display:none}}
