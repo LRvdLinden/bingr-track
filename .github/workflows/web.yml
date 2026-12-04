@@ -311,3 +311,9 @@ jobs:
           done
           echo "--- begin van het antwoord op /app.html (max 300 tekens) ---"
           curl -s --max-time 20 "$url/app.html" | head -c 300 | tr '\n' ' ' | sed 's/$/\n/'
+          echo "--- / (max 500 tekens) ---"
+          curl -s --max-time 20 "$url/" | head -c 500 | tr '\n' ' ' | sed 's/$/\n/'
+          echo "--- config.js (publiek) ---"
+          curl -s --max-time 20 "$url/config.js" | tr -d '\n' | head -c 600 | sed 's/$/\n/'
+          echo "--- ? app.js eerste regel, landing.css, sitemap, robots ---"
+          for p in app.js landing.css sitemap.xml robots.txt manifest.webmanifest wordmark-track.svg; do printf '%s -> ' "$p"; curl -s -o /dev/null -w '%{http_code} %{size_download}\n' --max-time 20 "$url/$p"; done
