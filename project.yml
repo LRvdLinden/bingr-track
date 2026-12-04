@@ -45,7 +45,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSApplicationCategoryType: public.app-category.entertainment
-        UILaunchScreen: {UIColorName: LaunchBackground}
+        UILaunchScreen: {UIColorName: LaunchBackground, UIImageName: LaunchLogo}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationPortraitUpsideDown
