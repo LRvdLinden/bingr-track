@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceError
@@ -21,7 +22,7 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /**
- * De WebView met de Track-webapp (https://track.bingr.online/?shell=android) en alles wat daarbij hoort:
+ * De WebView met de Track-webapp (https://track.bingr.online/app.html?shell=android) en alles wat daarbij hoort:
  * veilige instellingen, alleen die ene herkomst, de bruggen window.BingrAndroid (schil) en window.TrackNative
  * (netwerk, pincode, Trakt-kluis).
  */
@@ -74,6 +75,13 @@ class WebHost(private val activity: ComponentActivity) {
             userAgentString = userAgentString + " BingrTrackAndroid/" + BuildConfig.VERSION_NAME + "." + BuildConfig.VERSION_CODE
         }
         WebView.setWebContentsDebuggingEnabled(false)
+        // Sessie en welkomvlag blijven tussen starts bewaard: cookies aan en nergens wissen (zie flush)
+        CookieManager.getInstance().setAcceptCookie(true)
+    }
+
+    /** Schrijft cookies direct weg; aangeroepen als de app naar de achtergrond gaat, zodat een afgesloten proces niets kwijtraakt. */
+    fun flush() {
+        CookieManager.getInstance().flush()
     }
 
     fun load() {
