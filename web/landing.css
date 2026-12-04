@@ -59,3 +59,14 @@ html[lang="ar"]{direction:rtl}
 .download-badge:hover{transform:translateY(-2px);filter:brightness(1.1)}
 .download-badge:focus-visible{outline:3px solid #e50914;outline-offset:3px}
 .download-badge img{display:block;width:100%;height:auto;aspect-ratio:3/1;object-fit:contain}
+
+/* screenshots (zelfde opzet als bingr.online) */
+.shots-sec{padding:48px 0 8px}
+.shots-sec .sub{margin:-8px 0 0;color:var(--sub);max-width:60ch}
+.shots{display:flex;gap:20px;overflow-x:auto;scroll-snap-type:x mandatory;padding:26px max(var(--g),env(safe-area-inset-left)) 14px;margin:0 calc(var(--g) * -1);scrollbar-width:thin;scrollbar-color:#444 transparent}
+.shots figure{flex:none;margin:0;scroll-snap-align:start}
+.shots figure[hidden]{display:none}
+.shots img{height:420px;width:auto;max-width:none;display:block}
+.shots figcaption{font-size:14px;color:var(--sub);margin-top:10px}
+.shots figcaption b{color:#fff;font-weight:600}
+@media(max-width:600px){.shots img{height:340px}}
