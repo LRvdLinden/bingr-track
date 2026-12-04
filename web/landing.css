@@ -52,3 +52,10 @@ h2{margin:0 0 22px;font-size:clamp(26px,4vw,36px);letter-spacing:-.02em;line-hei
   .btn.small{width:auto}
 }
 html[lang="ar"]{direction:rtl}
+
+.get{display:flex;justify-content:center;margin:22px 0 0}
+.download-badge{display:inline-flex;align-items:center;justify-content:center;width:246px;max-width:100%;line-height:0;text-decoration:none;border-radius:11px;transition:transform .2s ease,filter .2s ease}
+.download-badge[hidden]{display:none}
+.download-badge:hover{transform:translateY(-2px);filter:brightness(1.1)}
+.download-badge:focus-visible{outline:3px solid #e50914;outline-offset:3px}
+.download-badge img{display:block;width:100%;height:auto;aspect-ratio:3/1;object-fit:contain}
