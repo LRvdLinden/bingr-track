@@ -234,6 +234,16 @@ jobs:
             TARGET="${t#public_html/}"
             echo "::notice::FTP-hoofdmap is al public_html; voorvoegsel public_html/ weggelaten"
           fi
+          # Staat de Track-webapp al in de FTP-hoofdmap (eigen FTP-account van track.bingr.online), dan is dat de map die de site
+          # toont. Een FTP_DIR die naar een andere map wijst, uploadt dan naast de site: de wijzigingen komen nooit online
+          # (nieuwe bestanden geven HTTP 500, oude blijven oud). Dus in dat geval naar de hoofdmap uploaden.
+          if [ "$TARGET" != "." ] && grep -qx 'track.css' /tmp/root.txt && grep -qx 'manifest.webmanifest' /tmp/root.txt; then
+            if grep -qxE '(koppelen|changelog|status|unsubscribe|account|web|reset)/?' /tmp/root.txt || grep -qxE '(admin\.js|admin\.css)' /tmp/root.txt; then
+              echo "::error::De FTP-hoofdmap bevat ook de site van bingr.online of het beheer: niet uploaden."; exit 1
+            fi
+            echo "::warning::FTP_DIR wijst naar een andere map dan de FTP-hoofdmap, waar de Track-webapp al staat: uploaden naar de hoofdmap."
+            TARGET="."
+          fi
           if [ "${ONLY_DIAG:-}" = "true" ]; then
             # alleen diagnose: niets uploaden. Toont alleen voor de bestandsnamen uit web/ de grootte en datum op de server,
             # in de FTP-hoofdmap en in de doelmap (geen mapnamen, geen andere bestanden).
