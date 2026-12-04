@@ -10,6 +10,7 @@ Alles voor App Store Connect voor **BingrTrack** (`nl.lrvdlinden.bingrtrack`) op
 | `metadata/privacy/` | privacytekst NL/EN (samenvatting) |
 | `metadata/review_information/` | `notes.txt` (Engels, voor App Review > Notes), `notes-nl.txt` (alleen ter referentie), contact en demo-account (alleen TODO's) |
 | `screenshots/<taal>/` | `iphone-6.3` (1206x2622), `iphone-6.1` (1179x2556), `ipad-13` (2064x2752); 6 per apparaat en taal |
+| `marketing/en-US/` | promobanners (echte TMDB-covers): `header_5244x2950`, `header_3840x1646`, `search_5244x2950`, `search_3840x2560`, `search_1920x1280` (PNG, sRGB, zonder alfa); gemaakt met `generator/marketing.py` |
 | `generator/` | bron van de afbeeldingen (`render.py`); opnieuw maken: `COVERS=<map met nl/ en en/> python3 AppStore/generator/render.py` |
 
 Header- en zoekresultaatafbeeldingen en app-previews zijn niet gemaakt (niet gevraagd). Geen Mac-, Apple TV- of Watch-schermen: de app is er niet voor.
