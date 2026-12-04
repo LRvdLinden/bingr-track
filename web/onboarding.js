@@ -81,10 +81,10 @@
             h("div", {class: "onb-sec"}, h("div", {class: "onb-h"}, t("onbRatingsH")),
               h("div", {class: "onb-chips"}, ["Trakt", "IMDb", "TMDB", "Metascore", "Rotten Tomatoes"].map(n => h("span", null, n))))),
           head("onb2Title", "onb2Text"), h("div", {class: "onb-foot"}, dots(1), next()));
-        // 3: Trakt (neutrale tegel met de naam; geen Trakt-logo)
+        // 3: Trakt (het logomark van bingr.online)
         const p3 = () => shell(2, "p3",
           h("div", {class: "onb-stage"}, h("div", {class: "onb-pair"},
-            h("div", {class: "onb-tile trakt", "aria-hidden": "true"}, "Trakt"),
+            h("img", {class: "onb-tile", src: "trakt-logomark.svg", alt: "Trakt", width: "96", height: "96"}),
             h("svg", {width: "40", height: "14", viewBox: "0 0 40 14", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "aria-hidden": "true"}, h("path", {d: "M2 7h34M30 2l6 5-6 5"})),
             h("img", {class: "onb-tile", src: "icon-192.png", alt: "BingrTrack", width: "96", height: "96"}))),
           head("onb3Title", "onb3Text"),
