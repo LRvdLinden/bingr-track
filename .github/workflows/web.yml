@@ -56,7 +56,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name != 'pull_request' && inputs.only_diag != true
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -128,6 +128,7 @@ jobs:
           FTP_USERNAME_ALT: ${{ secrets.FTP_USERNAME_ALT }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           FTP_DIR: ${{ secrets.FTP_DIR }}
+          ONLY_DIAG: ${{ inputs.only_diag }}
         run: |
           set -euo pipefail
           # spaties, tabs en regeleinden rond de secrets weghalen (komt vaak mee bij plakken)
@@ -233,6 +234,20 @@ jobs:
             TARGET="${t#public_html/}"
             echo "::notice::FTP-hoofdmap is al public_html; voorvoegsel public_html/ weggelaten"
           fi
+          if [ "${ONLY_DIAG:-}" = "true" ]; then
+            # alleen diagnose: niets uploaden. Toont alleen voor de bestandsnamen uit web/ de grootte en datum op de server,
+            # in de FTP-hoofdmap en in de doelmap (geen mapnamen, geen andere bestanden).
+            names=$(cd web && find . -maxdepth 1 -type f | sed 's#^\./##' | sort)
+            for loc in "." "$TARGET"; do
+              [ "$loc" = "." ] && lab="hoofdmap" || lab="doelmap"
+              echo "--- $lab: web-bestanden op de server (rechten grootte datum naam) ---"
+              lftp -e "set cmd:fail-exit false; $base; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; cd \"$loc\"; cls -l --time-style=long-iso; bye" 2>/dev/null \
+                | awk '{n=$NF; print $1, $5, $6, $7, n}' | grep -wFf <(printf '%s\n' $names) || echo "(geen)"
+            done
+            echo "--- lokaal (grootte naam) ---"; (cd web && for f in $names; do printf '%s %s\n' "$(wc -c <"$f")" "$f"; done)
+            echo "::notice::Diagnose klaar, niets geüpload"
+            exit 0
+          fi
           # map aanmaken als hij er nog niet is (mkdir -p -f: geen fout als hij al bestaat)
           lftp -e "$base; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; mkdir -p -f \"$TARGET\"; bye" || true
           lftp -e "$base; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; mirror -R --verbose --parallel=4 --only-newer --exclude-glob .DS_Store ./web/ \"$TARGET\"; bye"
@@ -272,7 +287,7 @@ jobs:
           curl -s --max-time 20 "$url/app.html" | head -c 300 | tr '\n' ' ' | sed 's/$/\n/'
 
       - name: Controleren of track.bingr.online de webapp toont
-        if: steps.check.outputs.skip != '1' && success()
+        if: steps.check.outputs.skip != '1' && success() && inputs.only_diag != true
         run: |
           sleep 5
           url=https://track.bingr.online/
