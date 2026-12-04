@@ -105,21 +105,18 @@ jobs:
           [[ "$info" == *"package: name='nl.lrvdlinden.bingrtrack' versionCode='$build' versionName='$version'"* ]]
           [[ "$info" == *"sdkVersion:'26'"* ]]
       # Buildpakketten staan nooit onversleuteld op GitHub (de repo is openbaar). Aanleveren gaat versleuteld naar de PRIVÉ
-      # repo LRvdLinden/bingr-inbox (tools/seal_build.sh van bingr-beheer, anoniem gekloond). seal_build.sh kent nu alleen de
-      # platforms apple|android|android-aab|windows|beheer; "android" is van de Bingr-app zelf (dat zou zijn build en de
-      # openbare testversie overschrijven). Daarom levert deze stap pas aan zodra de repo-variabele TRACK_INBOX_PLATFORM
-      # is gezet op een platform dat bingr-beheer voor Track kent.
+      # repo LRvdLinden/bingr-inbox (tools/seal_build.sh van bingr-beheer, anoniem gekloond) met het eigen platform "track"
+      # (map builds/track/ op de server; overschrijft dus nooit de Bingr-APK of de openbare testversie van Bingr).
       - name: APK versleuteld aanleveren bij de inbox
         if: steps.sign.outputs.signed == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           TOKEN: ${{ secrets.BINGR_INBOX_TOKEN }}
-          PLATFORM: ${{ vars.TRACK_INBOX_PLATFORM }}
+          PLATFORM: track
           BINGR_INBOX_REPO: LRvdLinden/bingr-inbox
         run: |
           set -euo pipefail
           TOKEN=$(printf '%s' "${TOKEN:-}" | tr -d '[:space:]')
           [ -n "$TOKEN" ] || { echo "::notice::Secret BINGR_INBOX_TOKEN ontbreekt: APK niet aangeleverd."; exit 0; }
-          [ -n "${PLATFORM:-}" ] || { echo "::notice::Variabele TRACK_INBOX_PLATFORM ontbreekt (bingr-beheer kent nog geen Track-platform): APK niet aangeleverd bij de inbox."; exit 0; }
           V=$(awk '$1 == "TRACK_VERSION" {print $3}' TrackVersion.xcconfig); B=$(awk '$1 == "TRACK_BUILD" {print $3}' TrackVersion.xcconfig)
           mkdir -p "$RUNNER_TEMP/pkg"
           cp Bingr-Track-Android.apk "$RUNNER_TEMP/pkg/Bingr-Track-$V-build$B.apk"
