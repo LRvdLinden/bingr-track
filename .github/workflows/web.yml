@@ -17,6 +17,11 @@ on:
   pull_request:
     paths: ['web/**', 'test/**', '.github/workflows/web.yml']
   workflow_dispatch:
+    inputs:
+      only_diag:
+        description: 'Alleen de HTTP-diagnose draaien (niets uploaden)'
+        type: boolean
+        default: false
 
 concurrency:
   group: track-web-deploy
@@ -51,7 +56,7 @@ jobs:
 
   deploy:
     needs: test
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && inputs.only_diag != true
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -290,3 +295,19 @@ jobs:
               echo "::warning::$url ($ip) geeft HTTP ${code:-geen antwoord}, nog niet de webapp: wijst het subdomein naar FTP_DIR, en is er een SSL-certificaat? $(head -c 160 /tmp/site.html 2>/dev/null | tr '\n' ' ')"
             fi
           fi
+
+  diagnose:
+    if: github.event_name == 'workflow_dispatch' && inputs.only_diag == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: HTTP-antwoorden van track.bingr.online (alleen statuscodes en niet-gevoelige kopregels)
+        run: |
+          url=https://track.bingr.online
+          for p in "/" "/app.html" "/app.html?x=$RANDOM" "/app.js" "/landing.js" "/track.css" "/index.html" "/robots.txt" "/trakt-logomark.svg" "/bestaat-niet.html" "/bestaat-niet.txt"; do
+            printf '%s -> ' "$p"
+            curl -s -D /tmp/h.txt -o /tmp/b.txt --max-time 20 -w '%{http_code} %{size_download} bytes\n' "$url$p" || echo "geen antwoord"
+            grep -iE '^(server|content-type|content-length|age|cf-cache-status|x-cache|x-litespeed-cache|x-powered-by|via|cache-control|location):' /tmp/h.txt | tr -d '\r' | sed 's/^/    /' || true
+          done
+          echo "--- begin van het antwoord op /app.html (max 300 tekens) ---"
+          curl -s --max-time 20 "$url/app.html" | head -c 300 | tr '\n' ' ' | sed 's/$/\n/'
