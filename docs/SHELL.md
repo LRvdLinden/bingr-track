@@ -103,3 +103,14 @@ via `https://auth.trakt.tv` (de rest blijft `https://api.trakt.tv`). Gevolgen vo
 - Verwacht de schil een foutcode, dan staat die in de web in `engine.status().errorKey` (relink, dropped, notFound, paused, unreachable); de schil krijgt alleen de tekst.
 
 Schillen (Apple en Android): Instellingen toont voor Trakt alleen de status uit `state.trakt.status`, zonder knop: "Via Bingr gekoppeld" (`bingr`), "Niet gekoppeld, koppel in Bingr" (`unlinked`/`relink`), "Gekoppeld" (`linked`), "Controleren…" (`loading`) of "Niet beschikbaar" (`unavailable`). `open` laat alleen bingr.online, IMDb, TMDB en van Trakt uitsluitend https://trakt.tv/auth/join door; `traktLink` wordt door de schillen niet meer gestuurd.
+
+## Native voorkeuren (build 16, iOS)
+
+De iOS-schil bewaart niets in de webweergave tussen starts (`WKWebsiteDataStore.nonPersistent()`), dus ook `localStorage` is bij elke start leeg.
+Twee vlaggen onthoudt de schil daarom native (UserDefaults):
+
+- `config` (native-actie) antwoordt vanaf build 16 ook met `prefs: {"track.onboarded": "1", "track.bingr.profile": "<profiel-id>"}` (alleen de sleutels die gezet zijn).
+- Nieuwe native-actie `setPref` met `{key, value}`: alleen `track.onboarded` en `track.bingr.profile`; een lege waarde wist de sleutel.
+- De web zet `prefs` bij het opstarten in zijn eigen opslag (`store`) en roept `setPref` aan zodra hij een van die twee sleutels schrijft of wist.
+  Zo komen de welkomschermen alleen de eerste keer (ook na een herstart van de app) en onthoudt de app het laatst gekozen profiel.
+- Android heeft duurzame WebView-opslag en gebruikt dit niet.
