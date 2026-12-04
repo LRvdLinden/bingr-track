@@ -9,10 +9,15 @@
 
   // ---------- opslag (localStorage, met geheugen als terugval) ----------
   const mem = new Map();
+  // Twee vlaggen bewaart de iOS-schil native (de webweergave is daar niet-persistent): de welkomstvlag en het laatst gekozen profiel (zie docs/SHELL.md, "Native voorkeuren").
+  const NATIVE_PREFS = ["track.onboarded", "track.bingr.profile"];
+  const toNative = (k, v) => { if (NATIVE_PREFS.includes(k) && hasBridge()) native("setPref", {key: k, value: v == null ? "" : String(v)}).catch(() => {}); };
   const store = {
     get(k) { try { const v = localStorage.getItem(k); return v ?? (mem.has(k) ? mem.get(k) : null); } catch { return mem.has(k) ? mem.get(k) : null; } },
-    set(k, v) { try { localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } },
-    del(k) { try { localStorage.removeItem(k); } catch { /* geen opslag */ } mem.delete(k); }
+    set(k, v) { try { localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } toNative(k, v); },
+    del(k) { try { localStorage.removeItem(k); } catch { /* geen opslag */ } mem.delete(k); toNative(k, null); },
+    /** Zet een waarde die de schil al native bewaart in de eigen opslag, zonder die terug te sturen. */
+    seed(k, v) { try { localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } }
   };
 
   // ---------- brug naar de native schil (netwerk, Trakt-kluis, pincontrole, Face ID) ----------
@@ -1368,12 +1373,16 @@
         if (/^https:\/\/[a-z0-9.-]+$/i.test(c?.url || "") && c.key) { C.supabaseUrl = c.url; C.supabaseKey = c.key; }
         if (c?.trakt) C.traktClientId = String(c.trakt);
         faceID.available = Boolean(c?.faceID); faceID.enabled = Boolean(c?.faceIDEnabled);
+        for (const k of NATIVE_PREFS) { const v = c?.prefs?.[k]; if (typeof v === "string" && v) store.seed(k, v); }   // iOS: de webweergave bewaart niets tussen starts
         bingr = makeBingr();
       } catch { /* zonder schil-configuratie: standaardwaarden */ }
     }
     S.gated = true; document.documentElement.dataset.gate = "1";
     renderChrome();
+    // Wie al eens is ingelogd (bewaarde sessie, of Face ID aan) kent de app al: nooit de welkomstpagina's, ook niet als de vlag verloren ging.
+    if (!onboarding.seen() && (bingr.session || faceID.enabled)) onboarding.markSeen();
     if (!onboarding.seen()) await onboarding.run();   // eerste start: splash, vier welkomstpagina's, dan inloggen
+    else await onboarding.runSplash();                  // elke volgende start: alleen het splashscreen
     { const [id, sub = ""] = (location.hash || "").slice(1).split("?")[0].split("/"); S.tab = TABS.includes(id) ? id : "vandaag"; S.sub = sub; }
     if (!bingr.session && faceID.enabled && hasBridge()) { try { const tok = await native("readFaceID"); if (tok) await bingr.restore(tok); } catch { /* geen Face ID */ } }
     // Pas na een geldige Bingr-sessie worden profielen, Trakt of afbeeldingen geladen.

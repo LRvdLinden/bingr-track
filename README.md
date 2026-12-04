@@ -45,7 +45,7 @@ Zonder Bingr-sessie toont Track alleen een inlogscherm (inlogpoort, zie docs/SHE
 
 Talen: 11 (en, nl, de, fr, es, it, pt, tr, pl, ar, zh-Hans). Bron: `tools/i18n/` (`web_a.py`, `web_b.py`, `native.py`); `python3 tools/i18n/gen_web.py` en `python3 tools/i18n/gen_native.py` maken `web/i18n.js`, de xcstrings en de Android-strings.
 
-- Bestanden: `index.html`, `track.css`, `app.js` (schermen), `data.js` (Trakt en voorbeeldgegevens), `logic.js` (zuivere hulpfuncties),
+- Bestanden: `index.html` (algemene pagina over BingrTrack, `landing.css`/`landing.js`), `app.html` (de webapp, "Kijk online"), `wordmark-track.svg` (logo Bingr | Track), `track.css`, `app.js` (schermen), `data.js` (Trakt en voorbeeldgegevens), `logic.js` (zuivere hulpfuncties),
   `i18n.js`, `bingr.js` (Bingr-account en profielen), `trakt-core.js` (Trakt-motor), `config.js` (publieke configuratie).
 - Tests: `node --test test/*.test.js` en de rooktest `python3 test/web_smoke.py [map]` (Playwright; 390 en 1280 px, schil-modus,
   live-modus met nagebootste Trakt-API, schermafbeeldingen in de opgegeven map).
@@ -54,7 +54,7 @@ Talen: 11 (en, nl, de, fr, es, it, pt, tr, pl, ar, zh-Hans). Bron: `tools/i18n/`
 - GitHub-secrets: `FTP_SERVER`, `FTP_USERNAME`, `FTP_PASSWORD` (eigen FTP-account van track.bingr.online), optioneel `FTP_DIR` en `FTP_USERNAME_ALT`.
 - GitHub-variabelen: `TRACK_TRAKT_CLIENT_ID` (publiek; de workflow schrijft hem in `web/config.js`), optioneel `BINGR_SUPABASE_URL` en `BINGR_SUPABASE_PUBLISHABLE_KEY`.
 - Bij de hoster: subdomein track.bingr.online met SSL-certificaat, wijzend naar de map waar de FTP-login in uitkomt.
-- Beveiliging: strikte CSP (geen inline script of stijl) in `index.html` en `.htaccess`; Bingr-sessie en Trakt-sessie staan in `localStorage` van de browser/webview
+- Beveiliging: strikte CSP (geen inline script of stijl) in `index.html`, `app.html` en `.htaccess`; Bingr-sessie en Trakt-sessie staan in `localStorage` van de browser/webview
   (nooit in de repo of in logs). Trakt-wijzigingen gaan via de wachtrij van `trakt-core.js`.
 
 ## iOS-schil (native tabbalk)

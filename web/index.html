@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://image.tmdb.org https://*.supabase.co; connect-src 'self' https://api.trakt.tv https://auth.trakt.tv https://*.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="theme-color" content="#090909">
 <meta name="referrer" content="no-referrer">
 <meta name="bingr-app" content="track">
-<title>BingrTrack | Series en films bijhouden</title>
-<meta name="description" content="BingrTrack is de companion van Bingr: zie wat je nu kijkt, wat er nieuw uitkomt en bewaar je lijsten, met beoordelingen en je Trakt-koppeling uit Bingr.">
+<title>BingrTrack | De metgezel van Bingr voor series en films</title>
+<meta name="description" content="BingrTrack houdt bij wat je kijkt, laat zien wat er nieuw uitkomt en bewaart je lijsten. Log in met je Bingr-account en kijk online, met of zonder Trakt.">
 <link rel="canonical" href="https://track.bingr.online/">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="BingrTrack">
-<meta property="og:title" content="BingrTrack | Series en films bijhouden">
-<meta property="og:description" content="Wat je kijkt, wat er nieuw uitkomt en je lijsten, bij elkaar. De companion van Bingr.">
+<meta property="og:title" content="BingrTrack | De metgezel van Bingr voor series en films">
+<meta property="og:description" content="Wat je kijkt, wat er nieuw uitkomt en je lijsten, bij elkaar. De metgezel van Bingr.">
 <meta property="og:url" content="https://track.bingr.online/">
 <meta property="og:locale" content="nl_NL">
 <meta property="og:locale:alternate" content="en_US">
@@ -24,33 +24,84 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="BingrTrack: al je series en films, bijgehouden">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="BingrTrack | Series en films bijhouden">
-<meta name="twitter:description" content="Wat je kijkt, wat er nieuw uitkomt en je lijsten, bij elkaar. De companion van Bingr.">
+<meta name="twitter:title" content="BingrTrack | De metgezel van Bingr voor series en films">
+<meta name="twitter:description" content="Wat je kijkt, wat er nieuw uitkomt en je lijsten, bij elkaar. De metgezel van Bingr.">
 <meta name="twitter:image" content="https://track.bingr.online/og/og-nl.png">
 <meta name="twitter:image:alt" content="BingrTrack: al je series en films, bijgehouden">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"BingrTrack","url":"https://track.bingr.online/","applicationCategory":"EntertainmentApplication","operatingSystem":"Web, iOS, Android","description":"Companion van Bingr om series en films bij te houden.","publisher":{"@type":"Organization","name":"PixelForges","url":"https://bingr.online/"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"BingrTrack","url":"https://track.bingr.online/","applicationCategory":"EntertainmentApplication","operatingSystem":"Web","description":"Companion van Bingr om series en films bij te houden: wat je kijkt, wat er nieuw uitkomt en je lijsten.","publisher":{"@type":"Organization","name":"PixelForges","url":"https://bingr.online/"}}</script>
 <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="stylesheet" href="track.css">
-<script src="config.js"></script>
-<script defer src="logic.js"></script>
-<script defer src="i18n.js"></script>
-<script defer src="trakt-core.js"></script>
-<script defer src="data.js"></script>
-<script defer src="bingr.js"></script>
-<script defer src="onboarding.js"></script>
-<script defer src="app.js"></script>
+<link rel="stylesheet" href="landing.css">
+<script defer src="landing.js"></script>
 </head>
 <body>
-<aside class="side" id="side"></aside>
-<main id="main" tabindex="-1"></main>
-<div class="tabfade" aria-hidden="true"></div>
-<nav class="tabbar" id="tabbar"></nav>
-<div id="layer"></div>
-<p id="toast" role="status" aria-live="polite"></p>
-<noscript><p style="padding:24px">BingrTrack heeft JavaScript nodig.</p></noscript>
+<header class="top">
+  <a class="logo-link" href="./" aria-label="BingrTrack"><img src="wordmark-track.svg" alt="BingrTrack" width="171" height="30"></a>
+  <div class="top-r">
+    <div class="lang" role="group" aria-label="Taal / Language"><button type="button" data-set="nl" aria-pressed="true">NL</button><button type="button" data-set="en" aria-pressed="false">EN</button></div>
+    <a class="btn small" href="app.html"><span data-l="nl">Kijk online</span><span data-l="en" hidden>Open online</span></a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <p class="eyebrow"><span data-l="nl">De metgezel van Bingr</span><span data-l="en" hidden>Bingr’s companion</span></p>
+    <h1><span data-l="nl">Alles wat je kijkt, op één plek.</span><span data-l="en" hidden>Everything you watch, in one place.</span></h1>
+    <p class="lead"><span data-l="nl">BingrTrack houdt bij wat je kijkt, laat zien wat er nieuw uitkomt en bewaart wat je nog wilt zien. Je kijkt in Bingr, BingrTrack onthoudt de rest.</span><span data-l="en" hidden>BingrTrack keeps track of what you watch, shows what’s new and keeps what you still want to see. You watch in Bingr, BingrTrack remembers the rest.</span></p>
+    <div class="cta">
+      <a class="btn" href="app.html"><span data-l="nl">Kijk online</span><span data-l="en" hidden>Open online</span></a>
+      <a class="btn ghost" href="https://bingr.online/"><span data-l="nl">Meer over Bingr</span><span data-l="en" hidden>More about Bingr</span></a>
+    </div>
+    <p class="note"><span data-l="nl">Inloggen doe je met je Bingr-account. Trakt is optioneel.</span><span data-l="en" hidden>You sign in with your Bingr account. Trakt is optional.</span></p>
+  </section>
+
+  <section class="features" aria-labelledby="h-feat">
+    <h2 id="h-feat"><span data-l="nl">Wat BingrTrack voor je doet</span><span data-l="en" hidden>What BingrTrack does for you</span></h2>
+    <div class="grid">
+      <article class="card">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="17"/><path d="M20 16v16l13-8z"/></svg>
+        <h3><span data-l="nl">Verder kijken</span><span data-l="en" hidden>Keep watching</span></h3>
+        <p><span data-l="nl">Zie in één blik waar je was gebleven in je series en films, met voortgang en de volgende aflevering.</span><span data-l="en" hidden>See at a glance where you left off in your shows and movies, with progress and the next episode.</span></p>
+      </article>
+      <article class="card">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="9" width="36" height="32" rx="4"/><path d="M6 19h36M16 5v8M32 5v8"/></svg>
+        <h3><span data-l="nl">Nieuw deze week</span><span data-l="en" hidden>New this week</span></h3>
+        <p><span data-l="nl">Een agenda met wat er uitkomt van de series en films die je volgt, van vandaag tot volgende week.</span><span data-l="en" hidden>A calendar of what’s coming from the shows and movies you follow, from today to next week.</span></p>
+      </article>
+      <article class="card">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 12h28M10 24h28M10 36h18"/><path d="M36 33l3 3 6-7"/></svg>
+        <h3><span data-l="nl">Je lijsten</span><span data-l="en" hidden>Your lists</span></h3>
+        <p><span data-l="nl">Je kijklijst en Mijn lijst uit Bingr staan bij elkaar. Zet een titel in je kijklijst en hij staat ook in Mijn lijst in Bingr.</span><span data-l="en" hidden>Your watchlist and My List from Bingr live together. Add a title to your watchlist and it appears in My List in Bingr, too.</span></p>
+      </article>
+      <article class="card">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M24 6l5.6 11.5 12.4 1.8-9 8.8 2.1 12.4L24 34.6 12.9 40.5 15 28.1l-9-8.8 12.4-1.8z"/></svg>
+        <h3><span data-l="nl">Beoordelingen</span><span data-l="en" hidden>Ratings</span></h3>
+        <p><span data-l="nl">Scores van Trakt, IMDb, TMDB, Metascore en Rotten Tomatoes bij elkaar, zodat je snel weet of iets de moeite waard is.</span><span data-l="en" hidden>Scores from Trakt, IMDb, TMDB, Metascore and Rotten Tomatoes together, so you quickly know whether something is worth it.</span></p>
+      </article>
+    </div>
+  </section>
+
+  <section class="how" aria-labelledby="h-how">
+    <h2 id="h-how"><span data-l="nl">Zo werkt het</span><span data-l="en" hidden>How it works</span></h2>
+    <ol class="steps">
+      <li><b>1</b><div><h3><span data-l="nl">Log in met je Bingr-account</span><span data-l="en" hidden>Sign in with your Bingr account</span></h3><p><span data-l="nl">Dezelfde account en dezelfde profielen als in Bingr. Heb je nog geen account? Maak het aan in de Bingr-app.</span><span data-l="en" hidden>The same account and profiles as in Bingr. No account yet? Create one in the Bingr app.</span></p></div></li>
+      <li><b>2</b><div><h3><span data-l="nl">Kijk online</span><span data-l="en" hidden>Open it online</span></h3><p><span data-l="nl">BingrTrack werkt in je browser, op je telefoon, tablet of computer. Wat je in Bingr kijkt, staat er meteen.</span><span data-l="en" hidden>BingrTrack works in your browser, on your phone, tablet or computer. What you watch in Bingr is right there.</span></p></div></li>
+      <li><b>3</b><div><h3><span data-l="nl">Koppel Trakt als je dat wilt</span><span data-l="en" hidden>Link Trakt if you like</span></h3><p><span data-l="nl">Trakt is optioneel. Koppel je het in Bingr (Mijn Bingr, Trakt), dan gebruikt BingrTrack dezelfde koppeling en blijven je kijkgeschiedenis en lijsten bij Trakt gelijk.</span><span data-l="en" hidden>Trakt is optional. If you link it in Bingr (My Bingr, Trakt), BingrTrack uses the same link and your watch history and lists stay in step with Trakt.</span></p></div></li>
+    </ol>
+    <div class="cta center">
+      <a class="btn" href="app.html"><span data-l="nl">Kijk online</span><span data-l="en" hidden>Open online</span></a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <img src="wordmark-track.svg" alt="" width="114" height="20">
+  <p><span data-l="nl">BingrTrack is de metgezel van Bingr, gemaakt door PixelForges.</span><span data-l="en" hidden>BingrTrack is Bingr’s companion, made by PixelForges.</span></p>
+  <p class="links"><a href="https://bingr.online/">bingr.online</a> · <a href="https://support.bingr.online/"><span data-l="nl">Support</span><span data-l="en" hidden>Support</span></a></p>
+</footer>
+<noscript><p class="ns">BingrTrack: <a href="app.html">app.html</a></p></noscript>
 </body>
 </html>

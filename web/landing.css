@@ -1,0 +1,54 @@
+/* Landingspagina van BingrTrack: donker, Bingr-rood (#E50914), zelfde letter en toon als bingr.online. */
+:root{--bg:#090909;--panel:#161617;--line:#ffffff1f;--text:#fff;--sub:#c4c4ca;--muted:#8d8d94;--red:#E50914;--red-hi:#ff2a35;
+  --font:Inter,-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--max:1100px;--g:24px}
+*{box-sizing:border-box}
+html{color-scheme:dark;background:var(--bg);-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 var(--font);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+[hidden]{display:none!important}
+a{color:inherit}
+img{max-width:100%;height:auto;display:block}
+:focus-visible{outline:3px solid #fff;outline-offset:3px;border-radius:8px}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;
+  padding:14px max(var(--g),env(safe-area-inset-right)) 14px max(var(--g),env(safe-area-inset-left));background:rgba(9,9,9,.86);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.logo-link{display:inline-flex;text-decoration:none}
+.logo-link img{height:30px;width:auto}
+.top-r{display:flex;align-items:center;gap:12px;min-width:0}
+.lang{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.lang button{background:none;border:0;color:var(--sub);font:600 13px var(--font);padding:7px 12px;cursor:pointer}
+.lang button[aria-pressed="true"]{background:#ffffff1f;color:#fff}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 26px;border-radius:12px;background:var(--red);color:#fff;font-weight:700;font-size:17px;text-decoration:none;border:1px solid transparent;white-space:nowrap}
+.btn:hover{background:var(--red-hi)}
+.btn.ghost{background:transparent;border-color:#ffffff40}
+.btn.ghost:hover{background:#ffffff14}
+.btn.small{min-height:40px;padding:0 18px;font-size:15px}
+main,.foot{width:100%;max-width:var(--max);margin:0 auto;padding-left:max(var(--g),env(safe-area-inset-left));padding-right:max(var(--g),env(safe-area-inset-right))}
+.hero{padding:72px 0 56px;text-align:center;background:radial-gradient(ellipse 70% 60% at 50% 0%,rgba(229,9,20,.28) 0%,rgba(229,9,20,0) 70%)}
+.eyebrow{margin:0 0 14px;color:var(--red-hi);font-weight:700;letter-spacing:.06em;text-transform:uppercase;font-size:13px}
+h1{margin:0 auto;max-width:18ch;font-size:clamp(34px,6.4vw,64px);line-height:1.05;letter-spacing:-.03em;font-weight:800;text-wrap:balance}
+.lead{margin:22px auto 0;max-width:60ch;color:var(--sub);font-size:clamp(17px,2.4vw,20px)}
+.cta{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:30px}
+.cta.center{margin-top:34px}
+.note{margin:18px 0 0;color:var(--muted);font-size:14px}
+h2{margin:0 0 22px;font-size:clamp(26px,4vw,36px);letter-spacing:-.02em;line-height:1.15;text-wrap:balance}
+.features,.how{padding:48px 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.card{min-width:0;padding:24px;border-radius:16px;background:linear-gradient(150deg,#1d1d24 0%,#151515 55%,#1b0a0c 100%);border:1px solid var(--line)}
+.card svg{width:44px;height:44px;color:var(--red-hi);margin-bottom:14px}
+.card h3,.steps h3{margin:0;font-size:20px;letter-spacing:-.01em}
+.card p,.steps p{margin:8px 0 0;color:var(--sub);font-size:16px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.steps li{display:flex;gap:16px;align-items:flex-start;padding:20px;border-radius:16px;background:var(--panel);border:1px solid var(--line);min-width:0}
+.steps b{flex:none;width:36px;height:36px;border-radius:50%;background:var(--red);display:grid;place-items:center;font-size:17px}
+.steps div{min-width:0}
+.foot{padding-top:36px;padding-bottom:max(48px,env(safe-area-inset-bottom));border-top:1px solid var(--line);display:flex;flex-direction:column;gap:8px;color:var(--muted);font-size:14px}
+.foot img{height:20px;width:auto;margin-bottom:6px}
+.foot p{margin:0}.foot a{color:var(--sub)}
+.ns{padding:16px var(--g)}
+@media (max-width:700px){
+  .grid{grid-template-columns:minmax(0,1fr)}
+  .hero{padding:48px 0 40px}
+  .logo-link img{height:24px}
+  .btn{width:100%;max-width:340px}
+  .btn.small{width:auto}
+}
+html[lang="ar"]{direction:rtl}

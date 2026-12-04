@@ -18,6 +18,25 @@
     const seen = () => { try { return store.get(FLAG) === "1"; } catch { return false; } };
     const markSeen = () => { try { store.set(FLAG, "1"); } catch { /* zonder opslag: dan nog eens */ } };
 
+    const splashMs = () => typeof window !== "undefined" && Number.isFinite(window.TRACK_SPLASH_MS) ? window.TRACK_SPLASH_MS : SPLASH_MS;
+    const makeSplash = () => h("div", {class: "onb-splash"},
+      h("img", {src: "icon-192.png", alt: "", width: "132", height: "132"}),
+      h("div", {class: "onb-name", role: "img", "aria-label": "BingrTrack"}, h("span", {class: "wm", "aria-hidden": "true"}, h("span", {class: "wm-logo"}, "BINGR"), h("span", {class: "wm-tag"}, "Track"))),
+      h("p", null, t("onbSplashTag")),
+      h("div", {class: "onb-dots", "aria-hidden": "true"}, Array.from({length: 3}, (_, k) => h("span", {class: k === 0 ? "on" : ""}))));
+
+    /** Alleen het splashscreen (elke start), zonder welkomstpagina's; een tik slaat het over. */
+    function runSplash() {
+      return new Promise(resolve => {
+        const root = h("div", {class: "onb", role: "dialog", "aria-modal": "true", "aria-label": "BingrTrack"});
+        const splash = makeSplash(); root.append(splash);
+        let timer = null;
+        const end = () => { clearTimeout(timer); root.remove(); resolve(); };
+        (mount || document.body).append(root);
+        splash.addEventListener("click", end); timer = setTimeout(end, splashMs());
+      });
+    }
+
     /** Toont de onboarding; geeft een Promise die klaar is als de gebruiker hem afsluit. */
     function run(opts = {}) {
       const replay = Boolean(opts.replay);
@@ -84,11 +103,7 @@
 
         const pages = h("div", {class: "onb-pages"}, p1(), p2(), p3(), p4());
         const view = h("div", {class: "onb-view"}, pages);
-        const splash = h("div", {class: "onb-splash"},
-          h("img", {src: "icon-192.png", alt: "", width: "132", height: "132"}),
-          h("div", {class: "onb-name", role: "img", "aria-label": "BingrTrack"}, h("span", {class: "wm", "aria-hidden": "true"}, h("span", {class: "wm-logo"}, "BINGR"), h("span", {class: "wm-tag"}, "Track"))),
-          h("p", null, t("onbSplashTag")),
-          h("div", {class: "onb-dots", "aria-hidden": "true"}, Array.from({length: 3}, (_, k) => h("span", {class: k === 0 ? "on" : ""}))));
+        const splash = makeSplash();
         function paint() {
           pages.style.transform = "translateX(" + (rtl ? 1 : -1) * idx * 100 + "%)";
           [...pages.children].forEach((p, i) => { p.inert = i !== idx; p.setAttribute("aria-hidden", String(i !== idx)); });
@@ -120,7 +135,7 @@
 
         (mount || document.body).append(root);
         if (opts.splash === false || replay) showPages();
-        else { root.append(splash); splash.addEventListener("click", showPages); timer = setTimeout(showPages, SPLASH_MS); }
+        else { root.append(splash); splash.addEventListener("click", showPages); timer = setTimeout(showPages, splashMs()); }
         // covers tijdens het draaien ophalen; een fout of time-out laat de verloopkaarten staan
         Promise.resolve().then(() => deps.covers ? deps.covers() : []).then(list => {
           (list || []).slice(0, 3).forEach((c, i) => { covers[i] = c; });
@@ -129,7 +144,7 @@
         }).catch(() => {});
       });
     }
-    return {run, seen, markSeen, FLAG};
+    return {run, runSplash, seen, markSeen, FLAG};
   }
   const api = {create, parseBold, FLAG, SPLASH_MS, PAGES};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackOnboarding = api;

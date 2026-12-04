@@ -1,7 +1,7 @@
 {
  "name": "BingrTrack",
  "short_name": "BingrTrack",
- "start_url": "/",
+ "start_url": "/app.html",
  "scope": "/",
  "display": "standalone",
  "background_color": "#090909",

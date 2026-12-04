@@ -127,11 +127,11 @@ test("favicon en app-icoon: bestanden, afmetingen, manifest en link-tags", () =>
   assert.equal(ico.readUInt16LE(2), 1, "ico-type"); const count = ico.readUInt16LE(4);
   assert.deepEqual([...Array(count).keys()].map(i => ico[6 + 16 * i] || 256).sort((a, b) => a - b), [16, 32, 48], "favicon.ico bevat 16, 32 en 48");
   const m = JSON.parse(fs.readFileSync(web("manifest.webmanifest"), "utf8"));
-  assert.equal(m.name, "BingrTrack"); assert.equal(m.short_name, "BingrTrack"); assert.equal(m.start_url, "/"); assert.equal(m.display, "standalone");
+  assert.equal(m.name, "BingrTrack"); assert.equal(m.short_name, "BingrTrack"); assert.equal(m.start_url, "/app.html"); assert.equal(m.display, "standalone");
   assert.equal(m.theme_color, "#090909"); assert.equal(m.background_color, "#090909");
   for (const i of m.icons) assert.ok(fs.existsSync(web(i.src)), i.src + " bestaat");
   assert.ok(m.icons.some(i => i.purpose === "maskable") && m.icons.some(i => i.sizes === "512x512" && i.purpose === "any"));
-  const html = fs.readFileSync(web("index.html"), "utf8");
+  const html = fs.readFileSync(web("app.html"), "utf8");
   for (const s of ['rel="icon" href="favicon.ico"', 'rel="apple-touch-icon" href="apple-touch-icon.png"', 'rel="manifest"', 'name="theme-color" content="#090909"']) assert.ok(html.includes(s), s);
   const src = fs.readFileSync(path.join(__dirname, "../Apple/Assets.xcassets/AppIcon.appiconset/icon.png"));
   assert.equal(src.readUInt32BE(16), 1024, "bron: het 1024px-app-icoon");
@@ -192,7 +192,7 @@ test("Bingr-rood: exact #E50914 (licht #ff2a35 en #ff5a63), geen oude rood-tinte
     assert.ok(ratio("#ff5a63", bg) >= 4.5, "accent3 op " + bg);
   }
   assert.ok(ratio("#e50914", "#090909") >= 3, "Bingr-rood als vlak/rand op donker (UI-element, 3:1)");
-  for (const f of ["track.css", "app.js", "logic.js", "data.js", "index.html", "manifest.webmanifest"]) {
+  for (const f of ["track.css", "app.js", "logic.js", "data.js", "app.html", "index.html", "landing.css", "manifest.webmanifest"]) {
     const txt = fs.readFileSync(path.join(__dirname, "../web", f), "utf8");
     assert.ok(!/ff454f|ff6a72|ff8a91|ff9aa0|c4232d|255, ?69, ?79|255, ?106, ?114/i.test(txt), "oud rood in " + f);
   }
