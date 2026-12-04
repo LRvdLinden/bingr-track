@@ -542,6 +542,10 @@ with sync_playwright() as p:
     join = pg.locator(".onb-page.p3 a.onb-btn.primary")
     check(join.get_attribute("href") == "https://trakt.tv/auth/join", "onboarding: Welkom 3 opent trakt.tv/auth/join")
     pg.screenshot(path=f"{out}/m-onb-3.png")
+    tiles = pg.locator(".onb-page.p3 img.onb-tile")
+    check(tiles.count() == 2 and tiles.first.get_attribute("src") == "trakt-logomark.svg" and tiles.first.evaluate("e => e.complete && e.naturalWidth > 0"), "onboarding: Welkom 3 toont het Trakt-logomark naast het Track-icoon")
+    bx = [tiles.nth(i).bounding_box() for i in (0, 1)]
+    check(abs(bx[0]["width"] - bx[1]["width"]) < 1 and abs(bx[0]["height"] - bx[1]["height"]) < 1, "onboarding: beide tegels even groot")
     pg.click(".onb-page.p3 button.onb-btn"); pg.wait_for_timeout(500)
     check(pg.locator(".onb-page.p4 a.onb-btn.primary").get_attribute("href") == "https://bingr.online/account/" and pg.locator(".onb-page.p4 .onb-step").count() == 3, "onboarding: Welkom 4 met drie stappen en Open Bingr")
     pg.screenshot(path=f"{out}/m-onb-4.png")
