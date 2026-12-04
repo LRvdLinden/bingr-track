@@ -116,6 +116,7 @@ fun TrackApp(host: WebHost, resumed: Boolean, env: TrackEnv) {
             AndroidView(factory = { host.view }, modifier = Modifier.fillMaxSize())
         }
 
+        if (!host.loaded && !host.failed) LoadingScreen()
         if (host.failed) OfflineScreen(if (barVisible) barDp else 0.dp) { host.retry() }
 
         if (shell && ShellState.selected == Tabs.SETTINGS) {

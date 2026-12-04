@@ -70,7 +70,9 @@ final class TrackBridge {
                 return new JSONObject()
                     .put("url", activity.getString(R.string.bingr_url))
                     .put("key", activity.getString(R.string.bingr_key))
-                    .put("trakt", activity.getString(R.string.trakt_id));
+                    .put("trakt", activity.getString(R.string.trakt_id))
+                    .put("prefs", readPrefs());
+            case "setPref": return setPref(message.getString("key"), message.optString("value", ""));
             case "open": {
                 Uri uri = Uri.parse(message.getString("url"));
                 if (!"https".equals(uri.getScheme()) || uri.getHost() == null
@@ -86,6 +88,31 @@ final class TrackBridge {
             case "request": return request(message);
             default: throw new IllegalArgumentException();
         }
+    }
+
+    /**
+     * Native voorkeuren (zelfde contract als iOS, zie docs/SHELL.md): alleen deze twee sleutels, als vangnet naast de
+     * WebView-opslag. `config` geeft ze mee onder `prefs`; `setPref` zet of wist ze (lege waarde = wissen).
+     */
+    static final String PREFS = "track_prefs";
+    static final String[] PREF_KEYS = {"track.onboarded", "track.bingr.profile"};
+
+    private JSONObject readPrefs() throws Exception {
+        android.content.SharedPreferences prefs = activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE);
+        JSONObject out = new JSONObject();
+        for (String key : PREF_KEYS) {
+            String value = prefs.getString(key, "");
+            if (value != null && !value.isEmpty()) out.put(key, value);
+        }
+        return out;
+    }
+
+    private boolean setPref(String key, String value) {
+        if (!Arrays.asList(PREF_KEYS).contains(key) || value == null || value.length() > 200) throw new IllegalArgumentException();
+        android.content.SharedPreferences.Editor editor = activity.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit();
+        if (value.isEmpty()) editor.remove(key); else editor.putString(key, value);
+        editor.apply();
+        return true;
     }
 
     /** Opent een https-adres in een Custom Tab (links naar bingr.online, IMDb en TMDB); zonder geschikte browser een melding. */

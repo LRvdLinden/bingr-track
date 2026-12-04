@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed = false
+        host.flush()
         super.onPause()
     }
 
