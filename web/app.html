@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https://image.tmdb.org https://*.supabase.co; connect-src 'self' https://api.trakt.tv https://auth.trakt.tv https://*.supabase.co; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#090909">
+<meta name="referrer" content="no-referrer">
+<meta name="bingr-app" content="track">
+<title>BingrTrack</title>
+<meta name="robots" content="noindex,follow">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="favicon-16.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="track.css">
+<script src="config.js"></script>
+<script defer src="logic.js"></script>
+<script defer src="i18n.js"></script>
+<script defer src="trakt-core.js"></script>
+<script defer src="data.js"></script>
+<script defer src="bingr.js"></script>
+<script defer src="onboarding.js"></script>
+<script defer src="app.js"></script>
+</head>
+<body>
+<aside class="side" id="side"></aside>
+<main id="main" tabindex="-1"></main>
+<div class="tabfade" aria-hidden="true"></div>
+<nav class="tabbar" id="tabbar"></nav>
+<div id="layer"></div>
+<p id="toast" role="status" aria-live="polite"></p>
+<noscript><p style="padding:24px">BingrTrack heeft JavaScript nodig.</p></noscript>
+</body>
+</html>

@@ -92,8 +92,8 @@ jobs:
           FTP_DIR: ${{ secrets.FTP_DIR }}
         run: |
           # controles die altijd gelden: strikte CSP, geen geheimen (alleen de publieke Supabase-URL en publishable key)
-          grep -q "Content-Security-Policy" web/index.html || { echo "::error::web/index.html mist de Content-Security-Policy"; exit 1; }
-          if grep -q "unsafe-inline" web/index.html web/.htaccess; then echo "::error::CSP mag geen unsafe-inline bevatten"; exit 1; fi
+          for f in web/index.html web/app.html; do grep -q "Content-Security-Policy" "$f" || { echo "::error::$f mist de Content-Security-Policy"; exit 1; }; done
+          if grep -q "unsafe-inline" web/index.html web/app.html web/.htaccess; then echo "::error::CSP mag geen unsafe-inline bevatten"; exit 1; fi
           if grep -rIlE 'service_role|sb_secret_|client_secret"?\s*[:=]\s*"[A-Za-z0-9]{20,}|BINGR_SMTP_PASSWORD=' web/; then echo "::error::web/ bevat iets wat op een geheim lijkt"; exit 1; fi
           missing=""
           for k in FTP_SERVER FTP_USERNAME FTP_PASSWORD; do [ -n "${!k:-}" ] || missing="$missing $k"; done
@@ -255,7 +255,7 @@ jobs:
           code=$(curl -sL --max-time 20 -o /tmp/site.html -w '%{http_code}' "$url" || true)
           if grep -q 'name="bingr-app" content="track"' /tmp/site.html 2>/dev/null; then
             echo "::notice::$url toont Bingr Track (HTTP $code)"
-            for p in track.css app.js data.js logic.js i18n.js trakt-core.js bingr.js config.js favicon.ico favicon-32.png apple-touch-icon.png icon-192.png icon-512.png manifest.webmanifest; do
+            for p in app.html landing.css landing.js wordmark-track.svg track.css app.js data.js logic.js i18n.js trakt-core.js bingr.js config.js favicon.ico favicon-32.png apple-touch-icon.png icon-192.png icon-512.png manifest.webmanifest; do
               c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$url$p"); [ "$c" = 200 ] && echo "::notice::/$p: 200" || { echo "::error::/$p gaf HTTP $c"; exit 1; }
             done
             live=$(curl -sL --max-time 20 "${url}config.js" | tr -d '\n ')

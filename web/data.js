@@ -318,10 +318,31 @@
     }
 
     // ---- Lijsten ----
+    /** Mijn lijst van Bingr als items met TMDB-id. Een TMDB-id zonder titel wordt via Trakt (openbaar, 30 dagen gecached) opgezocht;
+     *  lukt dat niet (geen Trakt, offline), dan blijft de titel uit de Bingr-catalogus staan, en zonder titel valt de regel weg. */
+    async function myListItems(limit = 60) {
+      const rows = bingr()?.myListEntries?.() || [];
+      const out = await Promise.all(rows.slice(0, limit).map(async r => {
+        const key = "ml:" + r.kind + ":" + r.tmdb, hit = deps.kv?.get(key);
+        let item = hit && Date.now() - hit.at < 30 * 86400000 ? hit.v : null;
+        if (!item && (clientID() || engine.linked())) {
+          try {
+            const found = unwrap(await pub("/search/tmdb/" + r.tmdb + "?type=" + r.kind + "&extended=full"), r.kind)[0];
+            if (found) { item = {...found, ids: {...found.ids, tmdb: r.tmdb}}; deps.kv?.set(key, {at: Date.now(), v: item}); }
+          } catch { /* Trakt niet bereikbaar */ }
+        }
+        if (!item && r.title) item = {kind: r.kind, title: r.title, year: r.year, ids: {tmdb: r.tmdb}, network: "", country: "", runtime: 0};
+        return item ? {...item, myList: true} : null;
+      }));
+      return out.filter(Boolean);
+    }
+    /** Kijklijst = Trakt-watchlist (als Trakt gekoppeld is) en Mijn lijst van Bingr; een titel die op beide staat komt één keer. */
     async function watchlist() {
       if (mode() === "demo") return [...demoState.watchlist].map(byTitle).filter(Boolean);
-      if (mode() !== "live") return [];
-      return unwrap(await api("/sync/watchlist?extended=full"));
+      const base = mode() === "live" ? unwrap(await api("/sync/watchlist?extended=full")) : [];
+      const mine = await myListItems().catch(() => []);
+      const seen = new Set(base.filter(x => Number(x.ids?.tmdb) > 0).map(x => x.kind + ":" + Number(x.ids.tmdb)));
+      return [...base, ...mine.filter(x => !seen.has(x.kind + ":" + Number(x.ids?.tmdb)))];
     }
     const progressCache = new Map();
     async function showProgress(item) {

@@ -30,7 +30,7 @@ test("elke taal heeft elke onboarding-sleutel (niet leeg, niet de Engelse tekst 
 
 test("de naam is overal BingrTrack, nergens 'Bingr Track'", () => {
   for (const lang of BINGR_LANGS) for (const [k, v] of Object.entries(I.tables[lang])) assert.ok(!/Bingr Track/.test(String(v)), lang + "." + k);
-  for (const f of ["index.html", "manifest.webmanifest", "app.js", "onboarding.js", "track.css"]) assert.ok(!/Bingr Track/.test(fs.readFileSync(path.join(__dirname, "../web", f), "utf8")), f);
+  for (const f of ["index.html", "app.html", "manifest.webmanifest", "app.js", "onboarding.js", "track.css"]) assert.ok(!/Bingr Track/.test(fs.readFileSync(path.join(__dirname, "../web", f), "utf8")), f);
 });
 
 test("onboarding-stappen met *vet* worden in alle talen goed opgesplitst", () => {

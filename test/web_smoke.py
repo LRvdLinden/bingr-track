@@ -10,7 +10,8 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *a): pass
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=root))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-base = f"http://127.0.0.1:{srv.server_address[1]}/"
+site = f"http://127.0.0.1:{srv.server_address[1]}/"
+base = site + "app.html"   # de app (de landingspagina staat op site)
 fails = []
 def make_png(w, h):
     """Kleine verloop-PNG (zonder bibliotheken) als nagebootste poster of still."""
@@ -29,11 +30,12 @@ with sync_playwright() as p:
     UID = "11111111-2222-3333-4444-555555555555"
     AUTH = {"mode": "ok"}
     BTRAKT = {"mode": "none"}   # Trakt-koppeling in het Bingr-account: linked | expired | none
+    ONE_PROFILE = {"on": False}   # true: het Bingr-account heeft maar één profiel
     PUTS = []                      # put_state-aanroepen naar Bingr (sectie, data)
     P1 = {"doc": None, "fail": False}   # profile.p1 op de nepserver: wat put_state schrijft komt bij get_state terug; fail = 503 op put_state
     log = []   # alle verzoeken naar Supabase, Trakt, TMDB en title-meta (voor de poortcontrole)
-    SEED = "localStorage.setItem('track.onboarded','1'); localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'a@b.c'}})); localStorage.setItem('track.bingr.profile','p1');" % UID
-    ONB = "localStorage.setItem('track.onboarded','1');"   # onboarding al gezien (eerste-start-test hieronder zet dit niet)
+    SEED = "window.TRACK_SPLASH_MS=0; localStorage.setItem('track.onboarded','1'); localStorage.setItem('track.bingr.session', JSON.stringify({access_token:'a',refresh_token:'r',user:{id:'%s',email:'a@b.c'}})); localStorage.setItem('track.bingr.profile','p1');" % UID
+    ONB = "window.TRACK_SPLASH_MS=0; localStorage.setItem('track.onboarded','1');"   # onboarding al gezien (eerste-start-test hieronder zet dit niet)
     DEMO = "window.TRACK_TEST_DEMO = true;" + ONB
     CFG2 = "window.TRACK_CONFIG={traktClientId:'',supabaseUrl:'https://x.supabase.co',supabaseKey:'sb_publishable_x',siteUrl:'https://track.bingr.online/',version:'1.0.0',build:'7'};"
     def supa(route):
@@ -46,7 +48,7 @@ with sync_playwright() as p:
         if r.url.endswith("/functions/v1/login"): out = {"access_token": "a", "refresh_token": "r", "user": {"id": "11111111-2222-3333-4444-555555555555", "email": "a@b.c"}}
         elif r.url.endswith("/functions/v1/device-auth"):
             act = body.get("action")
-            if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}, {"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}]}
+            if act == "get_profiles": out = {"profiles": [{"id": "p1", "name": "Léon", "isMain": True}] + ([] if ONE_PROFILE["on"] else [{"id": "p2", "name": "Emma", "kids": True, "avatar": "kid03"}])}
             elif act == "get_state" and "connections" in (body.get("sections") or []):
                 exp = "2020-01-01T00:00:00Z" if BTRAKT["mode"] == "expired" else "2099-01-01T00:00:00Z"
                 out = {"sections": {"connections": {"data": {"trakt": {"accessToken": "BA", "refreshToken": "BR", "expiresAt": exp, "username": "x"}, "opensubtitles": {"token": "os"}, "updatedAt": "2026-11-01T10:00:00Z"}}}} if BTRAKT["mode"] != "none" else {"sections": {}}
@@ -69,7 +71,7 @@ with sync_playwright() as p:
             if any(x in u for x in ("trakt.tv", "tmdb.org", "title-meta")): log.append(u)
             if extra and extra(r): return None
             if "supabase.co" in u: return supa(r)
-            return r.continue_() if u.startswith(base) else r.abort()
+            return r.continue_() if u.startswith(site) else r.abort()
         pg.route("**/*", go)
     def page(w, h, url="", seed=True, **kw):
         ctx = b.new_context(viewport={"width": w, "height": h}, **{"locale": "nl-NL", **kw})
@@ -131,7 +133,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f"{out}/d-vandaag.png")
     check(pg.locator(".side").is_visible() and not pg.locator(".tabbar").is_visible(), "zijbalk zichtbaar, onderbalk verborgen >= 900px")
     sb = pg.locator(".side").bounding_box(); check(sb["width"] == 232, f"zijbalk 232px ({sb['width']})")
-    check(pg.locator(".side .brand").inner_text().replace("\n", "") == "BingrTrack", "wordmerk BingrTrack")
+    check(pg.locator(".side .brand").inner_text().replace("\n", "") == "BINGRTrack", "wordmerk BINGR | Track")
     for tab in ["agenda", "ontdekken", "lijsten", "instellingen"]:
         pg.click(f'.side a[data-tab="{tab}"]'); pg.wait_for_timeout(600); pg.screenshot(path=f"{out}/d-{tab}.png")
     pg.click('.side a[data-tab="lijsten"]')
@@ -262,7 +264,7 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL")
         pg = ctx.new_page(); errs = []; pg.on("pageerror", lambda e: errs.append(str(e)))
         def hit(r):
-            log.append(r.request.url); return r.continue_() if r.request.url.startswith(base) else r.abort()
+            log.append(r.request.url); return r.continue_() if r.request.url.startswith(site) else r.abort()
         pg.route("**/*", hit)
         pg.add_init_script(STUB % json.dumps(sh)); pg.add_init_script(DEMO + (SEED if seed else ""))
         pg.goto(base + url)
@@ -404,7 +406,7 @@ with sync_playwright() as p:
         body = API.get(path)
         if body is None and path.startswith("/shows/trending"): body = API["/shows/trending"]
         route.fulfill(status=200 if body is not None else 404, headers=h, content_type="application/json", body=json.dumps(body if body is not None else {}))
-    def live_page(w, h, url="", seed=True, onb=False, locale="nl-NL", down=False):
+    def live_page(w, h, url="", seed=True, onb=False, locale="nl-NL", down=False, noflag=False, noprofile=False, splash=None, raw=False):
         ctx = b.new_context(viewport={"width": w, "height": h}, locale=locale)
         pg = ctx.new_page(); errs = []
         pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -416,14 +418,17 @@ with sync_playwright() as p:
                 if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=hd)
                 return r.fulfill(status=200, headers=hd, content_type="application/json", body=json.dumps({"poster": "/p1.jpg", "backdrop": "/b1.jpg", "overview": {"nl": "Omschrijving."}}))
             if "supabase.co" in u: return supa(r)
-            return r.continue_() if u.startswith(base) else r.abort()
+            return r.continue_() if u.startswith(site) else r.abort()
         pg.route("**/*", lambda r: r.fulfill(status=200, content_type="application/javascript", body=CFG) if r.request.url.endswith("/config.js") else (r.abort() if down else trakt(r)) if ("api.trakt.tv" in r.request.url or "auth.trakt.tv" in r.request.url) else other(r))
         pg.add_init_script(SEED)
-        if onb: pg.add_init_script("if (!sessionStorage.getItem('t.once')) { sessionStorage.setItem('t.once','1'); localStorage.removeItem('track.onboarded'); localStorage.removeItem('track.bingr.session'); }")   # eerste start; bij herladen blijft de vlag
+        if onb: pg.add_init_script("if (!sessionStorage.getItem('t.once')) { sessionStorage.setItem('t.once','1'); delete window.TRACK_SPLASH_MS; localStorage.removeItem('track.onboarded'); localStorage.removeItem('track.bingr.session'); }")   # eerste start; bij herladen blijft de vlag
         if seed:
             pg.add_init_script("localStorage.setItem('track.v2." + UID + ".p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")
+        if noflag: pg.add_init_script("localStorage.removeItem('track.onboarded');")
+        if noprofile: pg.add_init_script("localStorage.removeItem('track.bingr.profile');")
+        if splash is not None: pg.add_init_script("window.TRACK_SPLASH_MS=%d;" % splash)
         pg.goto(base + url)
-        if onb: return pg, errs
+        if onb or raw: return pg, errs
         pg.wait_for_selector(".page .top"); pg.wait_for_timeout(1100)
         return pg, errs
     BTRAKT["mode"] = "linked"
@@ -522,7 +527,7 @@ with sync_playwright() as p:
     BTRAKT["mode"] = "none"
     pg, errs = live_page(390, 844, "", seed=False, onb=True)
     pg.wait_for_selector(".onb-splash"); pg.screenshot(path=f"{out}/m-onb-splash.png")
-    check("BingrTrack" in pg.locator(".onb-splash").inner_text().replace("\n", ""), "onboarding: splash toont BingrTrack")
+    check("BINGR" in pg.locator(".onb-splash").inner_text() and "Track" in pg.locator(".onb-splash").inner_text(), "onboarding: splash toont BINGR | Track")
     pg.wait_for_selector(".onb-page.p1 .onb-btn.primary", timeout=4000)
     check(pg.locator(".onb-splash").count() == 0, "onboarding: splash verdwijnt na 1,5 seconde")
     pg.wait_for_timeout(1500)
@@ -576,6 +581,63 @@ with sync_playwright() as p:
     check(pg.locator(".onb-page.p2").is_visible() and "Trendserie" not in pg.locator(".onb-page.p2").inner_text(), "onboarding offline: Welkom 2 werkt zonder titels")
     pg.click(".onb-page.p2 .onb-skip"); pg.wait_for_selector(".gate")
     check(not errs, "onboarding offline: geen scriptfouten: " + "; ".join(errs[:3]))
+
+    # ---- build 16: splash bij elke start, welkomstpagina's eenmalig, één profiel direct, native voorkeuren, Kijklijst zonder Trakt, landingspagina ----
+    BTRAKT["mode"] = "none"
+    pg, errs = live_page(390, 844, "", seed=True, noflag=True)
+    check(pg.locator(".onb").count() == 0 and pg.evaluate("localStorage.getItem('track.onboarded')") == "1", "build 16: al ingelogd zonder welkomstvlag (iOS na herstart) -> geen welkomstpagina's, vlag wordt gezet")
+    check(not errs, "build 16: geen scriptfouten (ingelogd zonder vlag): " + "; ".join(errs[:3]))
+    pg, errs = live_page(390, 844, "", seed=True, raw=True, splash=900)
+    pg.wait_for_selector(".onb-splash")
+    check(pg.locator(".onb-page").count() == 0 and pg.locator(".onb-splash .wm-logo").inner_text() == "BINGR" and pg.locator(".onb-splash .wm-tag").inner_text() == "Track", "build 16: elke start eerst het splashscreen met BINGR | Track, zonder welkomstpagina's")
+    pg.wait_for_selector(".page .top")
+    check(pg.locator(".onb").count() == 0, "build 16: het splashscreen verdwijnt daarna vanzelf")
+    ONE_PROFILE["on"] = True
+    pg, errs = live_page(390, 844, "", seed=True, noprofile=True)
+    check(pg.locator(".picker").count() == 0 and pg.locator(".page .top").count() == 1, "build 16: één profiel -> direct geopend, geen profielkeuze")
+    ONE_PROFILE["on"] = False
+    pg, errs = live_page(390, 844, "", seed=True, noprofile=True, raw=True)
+    pg.wait_for_selector(".picker .pcell")
+    check(pg.locator(".picker .pcell").count() == 2, "build 16: twee profielen -> wel de profielkeuze")
+    # Kijklijst zonder Trakt-koppeling toont Mijn lijst van het Bingr-profiel
+    P1["doc"] = None   # terug naar het beginprofiel van de nepserver (Mijn lijst: srv|s9 = Trendserie)
+    pg, errs = live_page(390, 844, "#lijsten/kijklijst")
+    pg.wait_for_timeout(1500)
+    check("Trendserie" in pg.locator("#main").inner_text(), "build 16: zonder Trakt toont de Kijklijst Mijn lijst van Bingr")
+    check(not errs, "build 16: geen scriptfouten (Kijklijst zonder Trakt): " + "; ".join(errs[:3]))
+    # native voorkeuren (iOS-schil: niet-persistente opslag)
+    def bridge_page(prefs):
+        ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); bp = ctx.new_page(); berrs = []
+        bp.on("pageerror", lambda e: berrs.append(str(e)))
+        bp.route("**/*", lambda r: r.continue_() if r.request.url.startswith(site) else r.abort())
+        bp.add_init_script("window.TRACK_SPLASH_MS=0; window.__calls=[]; window.TrackNative={send:function(j){var m=JSON.parse(j);window.__calls.push(m);var v=null;if(m.action==='config')v={prefs:%s};else if(m.action==='setPref')v=true;else{setTimeout(function(){window.reply(m.id,{error:'geen'})},0);return}setTimeout(function(){window.reply(m.id,{value:v})},0)}};" % json.dumps(prefs))
+        bp.goto(base + "?shell=ios"); return bp, berrs
+    bp, berrs = bridge_page({"track.onboarded": "1"})
+    bp.wait_for_selector(".gate")
+    check(bp.locator(".onb-page").count() == 0, "build 16: de schil meldt de welkomstvlag -> geen welkomstpagina's (ook met lege webopslag)")
+    check(not berrs, "build 16: geen scriptfouten met schil-voorkeuren: " + "; ".join(berrs[:3]))
+    bp, berrs = bridge_page({})
+    bp.wait_for_selector(".onb-page.p1 .onb-skip"); bp.click(".onb-page.p1 .onb-skip"); bp.wait_for_selector(".gate")
+    calls = bp.evaluate("window.__calls")
+    check(any(c.get("action") == "setPref" and c.get("key") == "track.onboarded" and c.get("value") == "1" for c in calls), "build 16: de welkomstvlag wordt naar de schil geschreven (setPref)")
+    bp, berrs = bridge_page({"track.onboarded": "1", "track.bingr.profile": "p9"})
+    bp.wait_for_selector(".gate")
+    check(bp.evaluate("localStorage.getItem('track.bingr.profile')") == "p9", "build 16: het laatst gekozen profiel komt uit de schil-voorkeuren")
+    # landingspagina
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); lp = ctx.new_page(); lerrs = []
+    lp.on("pageerror", lambda e: lerrs.append(str(e)))
+    lp.route("**/*", lambda r: r.continue_() if r.request.url.startswith(site) else r.abort())
+    lp.goto(site); lp.wait_for_selector("h1")
+    check("BingrTrack" in lp.title() and lp.locator("h1").inner_text().startswith("Alles wat je kijkt"), "landing: titel en kop in het Nederlands")
+    check(lp.locator('a[href="app.html"]:visible').count() >= 2 and "Kijk online" in lp.locator(".top .btn").inner_text(), "landing: 'Kijk online' leidt naar de app")
+    check(lp.evaluate("document.documentElement.scrollWidth") <= 390, "landing: geen horizontaal scrollen op 390 px")
+    lp.screenshot(path=f"{out}/m-landing.png", full_page=True)
+    lp.click('.lang button[data-set="en"]')
+    check(lp.evaluate("document.documentElement.lang") == "en" and "Open online" in lp.locator(".top .btn").inner_text() and lp.locator("h1").inner_text().startswith("Everything you watch"), "landing: taalknop zet alles op Engels")
+    lp.set_viewport_size({"width": 1280, "height": 900}); lp.screenshot(path=f"{out}/d-landing.png", full_page=True)
+    lp.goto(site + "?shell=android#vandaag"); lp.wait_for_url("**/app.html**")
+    check("shell=android" in lp.url and lp.url.endswith("#vandaag"), "landing: ?shell=android (oude installs) gaat door naar app.html")
+    check(not lerrs, "landing: geen scriptfouten: " + "; ".join(lerrs[:3]))
     b.close()
 print("\nGeslaagd" if not fails else f"\n{len(fails)} fout(en)")
 sys.exit(1 if fails else 0)

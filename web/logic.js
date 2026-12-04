@@ -163,7 +163,7 @@
     const remap = catalog?.remap && typeof catalog.remap === "object" ? catalog.remap : {};
     const canon = id => { const i = String(id).indexOf("|"); const k = i < 0 ? String(id).toLowerCase() : String(id).slice(0, i).toLowerCase() + String(id).slice(i); return remap[k.toLowerCase()]?.to || k; };
     const meta = id => { const k = canon(id); return items[k] || items[String(k).toLowerCase()] || null; };
-    const library = new Set(), listed = new Set();
+    const library = new Set(), listed = new Set(), entries = new Map();   // entries: Mijn lijst als eenvoudige items (TMDB-id, titel waar de catalogus die kent)
     for (const field of ["myList", "favorites"]) {
       // per titel alle schrijfwijzen (andere server-id) samen: de nieuwste gebeurtenis wint
       const byItem = new Map();
@@ -174,10 +174,11 @@
       for (const e of byItem.values()) {
         if (!e.on) continue;
         const ext = /^tmdb-(movie|tv)-(\d+)$/.exec(e.part);   // TMDB-titel zonder server (ook die van Track zelf)
-        if (ext) { const k = (ext[1] === "movie" ? "movie" : "show") + ":tmdb:" + Number(ext[2]); library.add(k); if (field === "myList") listed.add(k); continue; }
+        if (ext) { const k = (ext[1] === "movie" ? "movie" : "show") + ":tmdb:" + Number(ext[2]); library.add(k); if (field === "myList") { listed.add(k); if (!entries.has(k)) entries.set(k, {kind: ext[1] === "movie" ? "movie" : "show", tmdb: Number(ext[2]), title: "", year: 0, at: e.at}); } continue; }
         const m = meta(e.id); if (!m || (m.k !== "movie" && m.k !== "series")) continue;
         const kind = m.k === "movie" ? "movie" : "show";
         const add = k => { library.add(k); if (field === "myList") listed.add(k); };
+        if (field === "myList" && Number(m.tmdb) > 0) { const ek = kind + ":tmdb:" + Number(m.tmdb); const old = entries.get(ek); if (!old || !old.title) entries.set(ek, {kind, tmdb: Number(m.tmdb), title: String(m.t || ""), year: Number(m.y) || 0, at: e.at}); }
         if (Number(m.tmdb) > 0) add(kind + ":tmdb:" + Number(m.tmdb));
         const n = normTitle(m.t); if (n) add(kind + ":t:" + n + "|" + (Number(m.y) || 0));
       }
@@ -189,7 +190,9 @@
       showWatched: item => newest(forms(item).map(f => "w:s:" + f)),
       episodeWatched: (item, s, e) => newest(forms(item).map(f => "w:e:" + f + "|" + s + "-" + e)),
       inLibrary: item => forms(item).some(f => library.has(kindOf(item) + ":" + f)),
-      inMyList: item => forms(item).some(f => listed.has(kindOf(item) + ":" + f))
+      inMyList: item => forms(item).some(f => listed.has(kindOf(item) + ":" + f)),
+      /** Mijn lijst als items met TMDB-id (nieuwste eerst); titels zonder TMDB-id staan er niet in. */
+      myListEntries: () => [...entries.values()].sort((a, b) => b.at - a.at)
     };
   }
 

@@ -54,6 +54,20 @@ echt gecontroleerd bij Bingr (geldig, niet verlopen; verversen mislukt of 401 = 
 `shellCommand({cmd:"logout"})`) wist lokaal alles (Trakt-sessies en -wachtrij, caches, profielkeuze, pincodes) en toont weer het inlogscherm.
 De statische bestanden op track.bingr.online blijven publiek bereikbaar (geen serverkant-poort): de schermen en gegevens zitten achter de login.
 
+## Build 16: ingang, logo en voorkeuren
+
+- `index.html` is de algemene pagina over BingrTrack (NL/EN, `landing.css`/`landing.js`); de webapp zelf is `app.html` ("Kijk online"). De schillen laden
+  `app.html?shell=ios|android` (Android: `https://track.bingr.online/app.html?shell=android`). Een oude installatie die nog `/?shell=…` of een tab-route
+  opent, wordt door `landing.js` doorgestuurd naar `app.html` (met zoekstring en hash).
+- Logo: één component (`.wm` in `track.css`, `wordmark()` in `app.js`) zoals het Beheer-logo van bingr.online met "Track" erachter; als svg
+  `wordmark-track.svg` (wit) en `wordmark-track-dark.svg` (donker) voor de schillen. Het app-icoon verandert niet.
+- Welkomschermen alleen de eerste keer: de splash staat bij elke start, de welkomschermen alleen als `track.onboarded` ontbreekt. Wie al een Bingr-sessie
+  heeft of Face ID aan heeft, telt als gewend. Omdat de iOS-webview zijn opslag niet bewaart, bewaart de schil `track.onboarded` en `track.bingr.profile`:
+  `native("config")` geeft ze terug in `prefs`, en de web stuurt wijzigingen met `native("setPref", {key, value})` (lege waarde wist). Een netwerkfout bij
+  het controleren van de sessie logt niet uit (toont "offline" met opnieuw proberen).
+- Eén profiel opent direct; bij meer profielen volgt "Wie kijkt er?".
+- Kijklijst zonder Trakt: Mijn lijst uit Bingr-gegevens (met titels via de catalogus); met Trakt wordt de Trakt-kijklijst ermee samengevoegd.
+
 ## Taal
 
 De web kent 11 talen: en, nl, de, fr, es, it, pt, tr, pl, ar (rechts-naar-links, `dir="rtl"`), zh-Hans. In de schil volgt de web de taal van het toestel:

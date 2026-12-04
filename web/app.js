@@ -9,10 +9,15 @@
 
   // ---------- opslag (localStorage, met geheugen als terugval) ----------
   const mem = new Map();
+  // Twee vlaggen bewaart de iOS-schil native (de webweergave is daar niet-persistent): de welkomstvlag en het laatst gekozen profiel (zie docs/SHELL.md, "Native voorkeuren").
+  const NATIVE_PREFS = ["track.onboarded", "track.bingr.profile"];
+  const toNative = (k, v) => { if (NATIVE_PREFS.includes(k) && hasBridge()) native("setPref", {key: k, value: v == null ? "" : String(v)}).catch(() => {}); };
   const store = {
     get(k) { try { const v = localStorage.getItem(k); return v ?? (mem.has(k) ? mem.get(k) : null); } catch { return mem.has(k) ? mem.get(k) : null; } },
-    set(k, v) { try { localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } },
-    del(k) { try { localStorage.removeItem(k); } catch { /* geen opslag */ } mem.delete(k); }
+    set(k, v) { try { localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } toNative(k, v); },
+    del(k) { try { localStorage.removeItem(k); } catch { /* geen opslag */ } mem.delete(k); toNative(k, null); },
+    /** Zet een waarde die de schil al native bewaart in de eigen opslag, zonder die terug te sturen. */
+    seed(k, v) { try { localStorage.setItem(k, v); mem.delete(k); } catch { mem.set(k, v); } }
   };
 
   // ---------- brug naar de native schil (netwerk, Trakt-kluis, pincontrole, Face ID) ----------
@@ -54,6 +59,9 @@
     } catch { /* schil reageert niet */ }
     return false;
   }
+
+  /** Wordmark "BINGR | Track" (zie track.css .wm en wordmark-track.svg); maat via font-size van de ouder. */
+  const wordmark = () => h("span", {class: "wm", "aria-hidden": "true"}, h("span", {class: "wm-logo"}, "BINGR"), h("span", {class: "wm-tag"}, "Track"));
 
   // ---------- taal en opmaak ----------
   let langPref = store.get("track.lang") || "auto";
@@ -590,7 +598,7 @@
     document.getElementById("side")?.replaceChildren(); document.getElementById("tabbar")?.replaceChildren();
     layer.replaceChildren();
     const view = h("div", {class: "gate", role: "dialog", "aria-modal": "true", "aria-label": t("login")});
-    const box = h("div", {class: "gate-box"}, h("img", {class: "gate-icon", src: "icon-192.png", alt: "BingrTrack", width: "72", height: "72"}), h("h2", null, t("onbLoginTitle")), h("p", {class: "facts"}, t("onbLoginText")),
+    const box = h("div", {class: "gate-box"}, h("div", {class: "gate-wm", role: "img", "aria-label": "BingrTrack"}, wordmark()), h("h2", null, t("onbLoginTitle")), h("p", {class: "facts"}, t("onbLoginText")),
       o.error ? h("p", {class: "err", role: "alert"}, o.error) : null);
     if (o.retry) box.append(h("button", {type: "button", class: "btn ghost", onclick: () => location.reload()}, t("retry")));
     box.append(loginForm(async () => { view.remove(); await afterLogin(); }), h("p", {class: "gate-note"}, t("onbLoginNote")));
@@ -1266,7 +1274,7 @@
     const sub = (tab, id, key) => h("a", {class: "s-sub", href: "#" + tab + "/" + id, "data-nav": tab + "/" + id}, t(key));
     const kbd = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K";
     side.replaceChildren(
-      h("a", {class: "brand", href: "#vandaag", "aria-label": "BingrTrack"}, h("b", null, "Bingr"), h("span", null, "Track")),
+      h("a", {class: "brand", href: "#vandaag", "aria-label": "BingrTrack"}, wordmark()),
       h("a", {class: "s-head s-search", href: "#ontdekken/zoeken", "data-nav": "ontdekken/zoeken"}, icon("search", 20, 2), h("span", null, t("search")), h("kbd", {class: "kbd"}, kbd)),
       ...SIDE_GROUPS.map(([tab, key, ic, subs]) => h("div", {class: "s-group"}, h("a", {class: "s-head", href: "#" + tab, "data-tab": tab, "data-nav": tab}, icon(ic, 20, 2), h("span", null, t(key))), subs.map(([id, k]) => sub(tab, id, k)))),
       h("div", {class: "s-spacer"}),
@@ -1365,12 +1373,16 @@
         if (/^https:\/\/[a-z0-9.-]+$/i.test(c?.url || "") && c.key) { C.supabaseUrl = c.url; C.supabaseKey = c.key; }
         if (c?.trakt) C.traktClientId = String(c.trakt);
         faceID.available = Boolean(c?.faceID); faceID.enabled = Boolean(c?.faceIDEnabled);
+        for (const k of NATIVE_PREFS) { const v = c?.prefs?.[k]; if (typeof v === "string" && v) store.seed(k, v); }   // iOS: de webweergave bewaart niets tussen starts
         bingr = makeBingr();
       } catch { /* zonder schil-configuratie: standaardwaarden */ }
     }
     S.gated = true; document.documentElement.dataset.gate = "1";
     renderChrome();
+    // Wie al eens is ingelogd (bewaarde sessie, of Face ID aan) kent de app al: nooit de welkomstpagina's, ook niet als de vlag verloren ging.
+    if (!onboarding.seen() && (bingr.session || faceID.enabled)) onboarding.markSeen();
     if (!onboarding.seen()) await onboarding.run();   // eerste start: splash, vier welkomstpagina's, dan inloggen
+    else await onboarding.runSplash();                  // elke volgende start: alleen het splashscreen
     { const [id, sub = ""] = (location.hash || "").slice(1).split("?")[0].split("/"); S.tab = TABS.includes(id) ? id : "vandaag"; S.sub = sub; }
     if (!bingr.session && faceID.enabled && hasBridge()) { try { const tok = await native("readFaceID"); if (tok) await bingr.restore(tok); } catch { /* geen Face ID */ } }
     // Pas na een geldige Bingr-sessie worden profielen, Trakt of afbeeldingen geladen.
