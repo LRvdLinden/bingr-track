@@ -244,8 +244,14 @@ jobs:
           [ "$TARGET" != "." ] && { lftp -e "$base; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; chmod 755 \"$TARGET\"; bye" >/dev/null 2>&1 || echo "::warning::chmod van de doelmap niet gelukt"; }
           dirs=$(cd web && find . -mindepth 1 -type d | sed 's#^\./##' | tr '\n' ' ')
           files=$(cd web && find . -type f | sed 's#^\./##' | tr '\n' ' ')
-          lftp -e "set cmd:fail-exit false; $base; set cmd:fail-exit false; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; cd \"$TARGET\"; chmod 755 $dirs; chmod 644 $files; bye" >/dev/null 2>&1 \
-            || echo "::warning::Niet alle rechten konden worden gezet"
+          # per bestand een eigen chmod, zodat één mislukking de rest niet tegenhoudt (nieuwe bestanden kregen anders 600 en gaven HTTP 500)
+          cmds="cd \"$TARGET\";"
+          for d in $dirs; do cmds="$cmds chmod 755 \"$d\";"; done
+          for f in $files; do cmds="$cmds chmod 644 \"$f\";"; done
+          lftp -e "set cmd:fail-exit false; $base; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; $cmds bye" 2>&1 | grep -iE "chmod|denied|fail|not " | head -20 \
+            || true
+          # controle: staan de rechten nu goed? (alleen bestandsnamen en rechten in het log)
+          lftp -e "set cmd:fail-exit false; $base; open --env-password -u \"$USER_OK\" \"$SERVER_OK\"; cd \"$TARGET\"; cls -l; bye" 2>/dev/null | awk '{print $1, $NF}' | grep -E "app.html|index.html|landing|wordmark|trakt-logomark" || true
 
       - name: Controleren of track.bingr.online de webapp toont
         if: steps.check.outputs.skip != '1' && success()
