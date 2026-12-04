@@ -58,7 +58,7 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
         view.navigationDelegate = self
         self.view = view
         sharedWebView = view
-        if let file = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "web") {
+        if let file = Bundle.main.url(forResource: "app", withExtension: "html", subdirectory: "web") {
             var parts = URLComponents(url: file, resolvingAgainstBaseURL: false)
             parts?.queryItems = [URLQueryItem(name: "shell", value: "ios")]
             view.loadFileURL(parts?.url ?? file, allowingReadAccessTo: file.deletingLastPathComponent())
