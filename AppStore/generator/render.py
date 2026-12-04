@@ -197,6 +197,7 @@ def capture(b, base, kind, lang, locale, dev):
     if kind == "beoordelingen":
         pg.add_style_tag(content=".dhero{flex:none!important}")   # hoogte 170px zoals bedoeld (anders krimpt de hero in de scrollende sheet)
         pg.locator("#sec-trending .card-art").first.click(); pg.wait_for_selector(".sheet .rt-score, .sheet .rt .rt-row", timeout=6000); pg.wait_for_timeout(600)
+        pg.evaluate("(l)=>{const h=document.querySelector('.sheet .rt h3');if(h){const s=document.createElement('span');s.className='onb-pill';s.style.marginLeft='10px';s.textContent=l=='nl'?'Voorbeeld':'Example';h.append(s)}}", lang)   # de cijfers zijn voorbeeldgegevens: duidelijk als voorbeeld gemarkeerd (zoals de onboarding)
         pg.evaluate("(()=>{const rt=document.querySelector('.sheet .rt');let e=rt;while(e&&e.scrollHeight<=e.clientHeight+2)e=e.parentElement;if(e)e.scrollTop=Math.max(0,rt.getBoundingClientRect().top-e.getBoundingClientRect().top+e.scrollTop-%s)})()" % os.environ.get("RT_OFF", "100000")); pg.wait_for_timeout(500)
     tabnames = pg.evaluate("(l)=>{const T=window.TrackI18n?.tables?.[l];return T?[T.today,T.agenda,T.discover,T.lists,T.settings]:null}", lang) or \
         {"nl": ["Vandaag", "Agenda", "Ontdekken", "Lijsten", "Instellingen"], "en": ["Today", "Calendar", "Discover", "Lists", "Settings"]}[lang]
