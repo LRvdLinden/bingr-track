@@ -86,7 +86,7 @@
         const view = h("div", {class: "onb-view"}, pages);
         const splash = h("div", {class: "onb-splash"},
           h("img", {src: "icon-192.png", alt: "", width: "132", height: "132"}),
-          h("div", {class: "onb-name"}, h("b", null, "Bingr"), h("span", null, "Track")),
+          h("div", {class: "onb-name", role: "img", "aria-label": "BingrTrack"}, h("span", {class: "wm", "aria-hidden": "true"}, h("span", {class: "wm-logo"}, "BINGR"), h("span", {class: "wm-tag"}, "Track"))),
           h("p", null, t("onbSplashTag")),
           h("div", {class: "onb-dots", "aria-hidden": "true"}, Array.from({length: 3}, (_, k) => h("span", {class: k === 0 ? "on" : ""}))));
         function paint() {

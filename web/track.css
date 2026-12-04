@@ -332,9 +332,13 @@ html[data-layout=side] .mh{font-size:12px}
 html[data-layout=side] .cal-title{font-size:28px}
 
 /* zijbalk */
-.brand{display:flex;align-items:baseline;gap:0;padding:2px 10px 16px}
-.brand b{font-size:21px;font-weight:800;letter-spacing:-.01em;line-height:1.05;border-bottom:3px solid var(--accent)}
-.brand span{font-size:17px;font-weight:400;color:#e0e0e4}
+.brand{display:flex;padding:2px 10px 16px;font-size:22px;text-decoration:none}
+/* wordmark Bingr | Track: zelfde opbouw als het Beheer-logo van bingr.online (BINGR zwart-wit met rode streep, dunne streep, Track in grijs); maat = font-size */
+.wm{display:inline-flex;align-items:center;gap:.538em;font-size:26px;color:#fff;line-height:1}
+.wm-logo{font-weight:900;letter-spacing:.02em;position:relative;display:inline-block;padding-bottom:.16em;line-height:1;color:#fff}
+.wm-logo::after{content:"";position:absolute;left:4%;right:4%;bottom:0;height:.11em;border-radius:1em;background:#E50914}
+.wm-tag{font-size:.577em;font-weight:600;color:#bdbdbd;padding-inline-start:.933em;border-inline-start:1px solid #ffffff40;line-height:1.1}
+html[dir=rtl] .wm{direction:ltr}
 .s-head{display:flex;align-items:center;gap:13px;height:40px;padding:0 10px;border-radius:10px;font-size:15px;font-weight:600;color:#f2f2f4;min-width:0}
 .s-head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .s-head:hover,.s-sub:hover{background:rgba(255,255,255,.06)}
@@ -364,7 +368,7 @@ html[data-shell] .page{margin-inline-start:0;margin-inline-end:auto;padding-bott
 .gate-box{width:100%;max-width:360px;display:flex;flex-direction:column;gap:14px}
 .gate-box h2{font-size:26px;font-weight:800;letter-spacing:-.02em}
 .gate .stack{gap:14px}
-.brand.big{padding:0 0 10px}.brand.big b{font-size:30px}.brand.big span{font-size:22px}
+.brand.big{padding:0 0 10px;font-size:30px}
 html[data-gate] #side,html[data-gate] #tabbar,html[data-gate] .tabfade{display:none!important}
 
 /* rechts-naar-links (Arabisch): spiegelen waar de richting betekenis heeft */
@@ -408,8 +412,7 @@ html[dir=rtl] .brand{direction:ltr}
 .onb{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--text);overflow:hidden}
 .onb-splash{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:radial-gradient(circle at 50% 46%,rgba(229,9,20,.30) 0%,rgba(229,9,20,.10) 38%,rgba(9,9,9,0) 68%);animation:onb-in .4s ease both}
 .onb-splash img{width:132px;height:132px;border-radius:30px;box-shadow:0 18px 50px rgba(229,9,20,.35)}
-.onb-name{font-size:34px;letter-spacing:-.03em;display:flex}
-.onb-name b{font-weight:800}.onb-name span{font-weight:400;color:#e0e0e4}
+.onb-name{font-size:44px;display:flex;justify-content:center}
 .onb-splash p{margin:-14px 0 0;color:var(--sub);font-size:15px}
 .onb-splash .onb-dots{position:absolute;bottom:56px}
 .onb-view{position:absolute;inset:0;overflow:hidden;touch-action:pan-y}
@@ -460,7 +463,7 @@ html[dir=rtl] .onb-pair svg{transform:scaleX(-1)}
 .onb-steps{flex:1;display:flex;flex-direction:column;justify-content:center;gap:12px;padding-bottom:12px}
 .onb-step{border-radius:20px;padding:16px;background:var(--panel);border:1px solid var(--line);display:flex;align-items:center;gap:14px;font-size:16px;line-height:1.3}
 .onb-step i{width:34px;height:34px;border-radius:17px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:800;flex:none}
-.gate-icon{width:72px;height:72px;border-radius:17px;margin-bottom:6px}
+.gate-wm{font-size:34px;margin-bottom:10px}
 .gate-note{font-size:13px!important;line-height:1.4;color:var(--muted)!important;text-align:center}
 @keyframes onb-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.onb-pages{transition:none}.onb-splash{animation:none}}
