@@ -54,6 +54,14 @@ echt gecontroleerd bij Bingr (geldig, niet verlopen; verversen mislukt of 401 = 
 `shellCommand({cmd:"logout"})`) wist lokaal alles (Trakt-sessies en -wachtrij, caches, profielkeuze, pincodes) en toont weer het inlogscherm.
 De statische bestanden op track.bingr.online blijven publiek bereikbaar (geen serverkant-poort): de schermen en gegevens zitten achter de login.
 
+## Build 17: robuuster Trakt-vernieuwen
+
+- Mislukt het vernieuwen van de Trakt-sessie, dan neemt Track eerst een nieuwer tokenpaar uit het Bingr-account over (`adoptNewer`) en toont anders
+  "Je Trakt-sessie kon niet worden vernieuwd. Open Bingr en probeer het opnieuw." in plaats van "Laden mislukt. Controleer je verbinding."
+  Onder de melding staat een korte foutcode (bijvoorbeeld `401 · refresh · 401-nosecret`) om de oorzaak te herkennen.
+- Bij het openen van een profiel haalt Track de Trakt-sleutels van Bingr twee keer op en onthoudt de laatst bekende in het geheugen (gewist bij uitloggen).
+- Releasenotitie: "Trakt-sessie wordt robuuster vernieuwd en de melding 'Laden mislukt' op Vandaag is duidelijker."
+
 ## Build 16: ingang, logo en voorkeuren
 
 - `index.html` is de algemene pagina over BingrTrack (NL/EN, `landing.css`/`landing.js`); de webapp zelf is `app.html` ("Kijk online"). De schillen laden
