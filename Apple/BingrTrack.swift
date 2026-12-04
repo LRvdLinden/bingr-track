@@ -128,7 +128,15 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
             var values: [String: Any] = config
             values["faceID"] = vault.available
             values["faceIDEnabled"] = vault.enabled
+            values["prefs"] = Self.storedPrefs()
             reply(id, values)
+        case "setPref":
+            // De webweergave bewaart niets tussen starts (niet-persistente opslag); deze twee vlaggen wel, native.
+            guard let key = body["key"] as? String, Self.persistedPrefs.contains(key) else { fail(id); return }
+            let value = (body["value"] as? String).map { String($0.prefix(200)) } ?? ""
+            if value.isEmpty { UserDefaults.standard.removeObject(forKey: Self.prefPrefix + key) }
+            else { UserDefaults.standard.set(value, forKey: Self.prefPrefix + key) }
+            reply(id, true)
         case "open":
             guard let raw = body["url"] as? String, let url = URL(string: raw), url.scheme == "https",
                   Self.isOpenAllowed(url) else { fail(id); return }
@@ -164,6 +172,15 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
         default:
             fail(id)
         }
+    }
+
+    /// Wat de webapp native laat onthouden: de welkomstvlag (welkomschermen alleen de eerste keer) en het laatst gekozen profiel.
+    private static let persistedPrefs: Set<String> = ["track.onboarded", "track.bingr.profile"]
+    private static let prefPrefix = "track.pref."
+    private static func storedPrefs() -> [String: String] {
+        var out: [String: String] = [:]
+        for key in persistedPrefs { if let v = UserDefaults.standard.string(forKey: prefPrefix + key) { out[key] = v } }
+        return out
     }
 
     private static func verify(_ pin: String, _ hash: [String: Any]) -> Bool {
