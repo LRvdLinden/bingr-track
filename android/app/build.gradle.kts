@@ -28,7 +28,7 @@ android {
         resValue("string", "bingr_url", publicValue("BINGR_SUPABASE_URL", "https://vjewsncmsxmhmhnoxwqx.supabase.co"))
         resValue("string", "bingr_key", publicValue("BINGR_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_lpIup6Omq5kW2k3oICGZ4g_HPGac5A3"))
         resValue("string", "trakt_id", publicValue("TRACK_TRAKT_CLIENT_ID", ""))
-        buildConfigField("String", "WEB_URL", "\"https://track.bingr.online/?shell=android\"")
+        buildConfigField("String", "WEB_URL", "\"https://track.bingr.online/app.html?shell=android\"")
     }
 
     buildTypes {

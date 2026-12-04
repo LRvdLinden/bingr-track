@@ -22,7 +22,7 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /**
- * De WebView met de Track-webapp (https://track.bingr.online/?shell=android) en alles wat daarbij hoort:
+ * De WebView met de Track-webapp (https://track.bingr.online/app.html?shell=android) en alles wat daarbij hoort:
  * veilige instellingen, alleen die ene herkomst, de bruggen window.BingrAndroid (schil) en window.TrackNative
  * (netwerk, pincode, Trakt-kluis).
  */
