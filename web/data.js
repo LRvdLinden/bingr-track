@@ -89,21 +89,85 @@
     const pub = path => api(path, {auth: false});
     const seenKey = en => en.show.title + en.season + "x" + en.number;
 
+    // ---- BingrTV: eigen series van Bingr (zonder Trakt-id en zonder Trakt-koppeling) ----
+    // Items hebben `btv` = serie-uuid. Mijn lijst, gezien en voortgang staan in het Bingr-profiel (bingr()); `deps.btv` levert de lijst
+    // (`catalog()`), of BingrTV aan staat (`enabled()`: niet voor kinderprofielen) en schrijft (`setList`, `setSeen`).
+    const btvOn = () => Boolean(deps.btv?.enabled?.());
+    const btvCat = async () => btvOn() ? await Promise.resolve(deps.btv.catalog()).catch(() => null) : null;
+    const seenOverride = new Map();   // video-uuid → true/false: meteen tonen tot de Bingr-index het zelf weet
+    const btvEpSeen = video => seenOverride.has(video) ? seenOverride.get(video) : Boolean(bingr()?.btvWatched?.(video));
+    const btvProgOf = video => bingr()?.btvProgress?.().find(p => p.video === video) || null;
+    /** Laat tijdelijke wijzigingen los die niet meer in de wachtrij staan (`open` = bingr.pendingBtv). */
+    function releaseBtv(open = []) {
+      for (const k of [...listOverride.keys()]) if (k.startsWith("btv:") && !open.some(o => o.t === "btvlist" && o.id === k.slice(4))) listOverride.delete(k);
+      for (const v of [...seenOverride.keys()]) if (!open.some(o => o.t === "btvwatched" && o.id === v)) seenOverride.delete(v);
+    }
+    /** Voortgang (0…1) van een BingrTV-aflevering die je gedeeltelijk hebt gekeken, anders 0. */
+    const btvEpProgress = video => { const p = btvEpSeen(video) ? null : btvProgOf(video); return p ? p.fraction : 0; };
+    const setSeenOverride = (video, on) => { on == null ? seenOverride.delete(video) : seenOverride.set(video, Boolean(on)); };
+    const isoOf = ms => new Date(ms || Date.now()).toISOString();
+    /** Stand van een serie: aantal gezien, begonnen?, laatste kijkmoment, de aflevering die nu aan de beurt is (aflevering in uitvoering, anders de eerste niet-geziene). */
+    function btvStatus(series) {
+      const eps = series.episodes, seen = eps.filter(e => btvEpSeen(e.id));
+      const prog = eps.map(e => ({e, p: btvProgOf(e.id)})).filter(x => x.p && !btvEpSeen(x.e.id));
+      const watchedAt = new Map((bingr()?.btvWatchedAll?.() || []).map(w => [w.video, w.at]));
+      const last = Math.max(0, ...prog.map(x => x.p.updatedAt), ...eps.map(e => btvEpSeen(e.id) ? watchedAt.get(e.id) || 0 : 0));
+      const busy = prog.filter(x => x.p.fraction < 0.95).sort((a, b) => b.p.updatedAt - a.p.updatedAt)[0] || null;
+      const next = busy ? busy.e : eps.find(e => !btvEpSeen(e.id)) || null;
+      return {total: eps.length, completed: seen.length, started: seen.length > 0 || prog.length > 0, last, next, busy: busy ? busy.p : null, done: eps.length > 0 && seen.length === eps.length};
+    }
+    function btvRow(series, st = btvStatus(series)) {
+      const ep = st.next, p = st.busy;
+      const minutes = p && p.duration > 0 ? Math.max(1, Math.round((p.duration - p.position) / 60)) : 0, runtime = p && p.duration > 0 ? Math.round(p.duration / 60) : 0;
+      return {show: L.btvShow(series), btv: true, video: ep.id, season: ep.season, number: ep.episode, title: ep.title, epIds: {}, completed: st.completed, aired: st.total, runtime,
+        pct: p ? Math.round(p.fraction * 100) : L.pct(st.completed, st.total), playback: Boolean(p), minutes, leftEps: Math.max(1, st.total - st.completed), leftMin: minutes, badge: null, lastAt: isoOf(st.last)};
+    }
+    /** Verder kijken: BingrTV-series die je bent begonnen en nog niet uit hebt. */
+    async function btvContinue() {
+      const cat = await btvCat(); if (!cat || !bingr()) return [];
+      return cat.series.map(s => ({s, st: btvStatus(s)})).filter(x => x.st.started && x.st.next).sort((a, b) => b.st.last - a.st.last).slice(0, 12).map(x => btvRow(x.s, x.st));
+    }
+    /** Series in Mijn lijst van het Bingr-profiel (nieuwste eerst), met een tijdelijke wijziging (listOverride) erover. */
+    async function btvListItems() {
+      const cat = await btvCat(); if (!cat) return [];
+      const rows = new Map((bingr()?.btvList?.() || []).map(r => [r.id, r.at]));
+      for (const [k, on] of listOverride) if (k.startsWith("btv:")) { const id = k.slice(4); if (on) { if (!rows.has(id)) rows.set(id, Date.now()); } else rows.delete(id); }
+      return [...rows].map(([id, at]) => { const sr = cat.bySeries.get(id); return sr ? {...L.btvShow(sr), myList: true, at} : null; }).filter(Boolean).sort((a, b) => b.at - a.at);
+    }
+    /** Geschiedenis van BingrTV: gezien-gebeurtenissen en afleveringen waarvan je een stuk keek (nieuwste eerst). */
+    async function btvHistory() {
+      const cat = await btvCat(); if (!cat || !bingr()) return [];
+      const out = new Map();
+      for (const p of bingr().btvProgress?.() || []) out.set(p.video, p.updatedAt);
+      for (const w of bingr().btvWatchedAll?.() || []) out.set(w.video, Math.max(w.at, out.get(w.video) || 0));
+      return [...out].map(([video, at]) => { const hit = cat.byVideo.get(video); return hit && at > 0 ? {item: L.btvShow(hit.series), season: hit.episode.season, number: hit.episode.episode, title: hit.episode.title, watchedAt: isoOf(at), video} : null; })
+        .filter(Boolean).sort((a, b) => Date.parse(b.watchedAt) - Date.parse(a.watchedAt));
+    }
+    /** Bibliotheek: BingrTV-series in Mijn lijst of waarvan je iets gezien hebt. */
+    async function btvLibrary() {
+      const cat = await btvCat(); if (!cat || !bingr()) return [];
+      const listed = new Set((await btvListItems()).map(i => i.btv));
+      return cat.series.filter(s => listed.has(s.id) || btvStatus(s).started).map(L.btvShow);
+    }
+
     // ---- gezien-status ----
     function isSeen(en) {
+      if (en.show?.btv) return Boolean(en.video) && btvEpSeen(en.video);
       if (en.movie) return movieSeen(en.show);
       if (en.show.demo) return demoState.seen.has(seenKey(en));
       return engine.isEpisodeWatched(en.show.ids, en.season, en.number) || Boolean(bingr()?.episodeWatched(en.show, en.season, en.number));
     }
     /** Waar een gezien-markering vandaan komt: "trakt", "bingr", "both" of null. */
     function seenSource(en) {
+      if (en.show?.btv) return isSeen(en) ? "btv" : null;   // BingrTV schrijft Track zelf naar Bingr (niet alleen lezen)
       if (en.show?.demo || mode() === "demo") return isSeen(en) ? "trakt" : null;
       const x = en.movie ? engine.isWatched("movies", en.show.ids) : engine.isEpisodeWatched(en.show.ids, en.season, en.number);
       const b = en.movie ? bingr()?.movieWatched(en.show) : bingr()?.episodeWatched(en.show, en.season, en.number);
       return x && b ? "both" : x ? "trakt" : b ? "bingr" : null;
     }
-    const inBingr = item => !item.demo && Boolean(bingr()?.inLibrary(item));
+    const inBingr = item => !item.demo && (Boolean(item.btv) || Boolean(bingr()?.inLibrary(item)));
     function toggleSeen(en, on = !isSeen(en)) {
+      if (en.show?.btv) { if (en.video) { seenOverride.set(en.video, Boolean(on)); deps.btv?.setSeen?.(en, Boolean(on)); } return on; }
       if (en.movie) return toggleMovieSeen(en.show, on);
       if (en.show.demo || mode() === "demo") { on ? demoState.seen.add(seenKey(en)) : demoState.seen.delete(seenKey(en)); return on; }
       engine.markWatched("shows", en.show.ids, on, new Date(), {season: en.season, number: en.number});
@@ -113,26 +177,29 @@
     // Kijklijst = Trakt-watchlist en Mijn lijst van het Bingr-account (TMDB-titel zonder server). Een wijziging geldt voor beide; de Bingr-kant
     // wordt meteen getoond (`listOverride`) tot de Bingr-index het zelf weet.
     const listOverride = new Map();   // "movie:tmdb:603" → true/false
-    const listKey = item => { const n = Number(item?.ids?.tmdb); return Number.isSafeInteger(n) && n > 0 ? (item.kind === "movie" ? "movie" : "show") + ":tmdb:" + n : null; };
+    const listKey = item => { if (item?.btv) return "btv:" + item.btv; const n = Number(item?.ids?.tmdb); return Number.isSafeInteger(n) && n > 0 ? (item.kind === "movie" ? "movie" : "show") + ":tmdb:" + n : null; };
     function inMyList(item) {
       if (item.demo) return false;
       const k = listKey(item);
       if (k && listOverride.has(k)) return listOverride.get(k);
+      if (item.btv) return Boolean(bingr()?.btvInList?.(item.btv));
       return Boolean(bingr()?.inMyList?.(item));
     }
-    const onTraktList = item => !item.demo && engine.isListed(mtype(item), item.ids);
+    const onTraktList = item => !item.demo && !item.btv && engine.isListed(mtype(item), item.ids);
     /** Kan Mijn lijst van Bingr voor deze titel bijgewerkt worden (Bingr-sessie, profiel, TMDB-id)? */
-    const canMyList = item => !item.demo && Boolean(listKey(item)) && Boolean(deps.mylist?.ready());
+    const canMyList = item => !item.demo && Boolean(listKey(item)) && Boolean(deps.mylist?.ready()) && (!item.btv || btvOn());
     const setListOverride = (key, on) => { on == null ? listOverride.delete(key) : listOverride.set(key, Boolean(on)); };
     function inWatchlist(item) { return item.demo ? demoState.watchlist.has(item.title) : onTraktList(item) || inMyList(item); }
     function toggleWatchlist(item, on = !inWatchlist(item)) {
       if (item.demo) { on ? demoState.watchlist.add(item.title) : demoState.watchlist.delete(item.title); return on; }
-      if (mode() === "live") engine.setWatchlist(mtype(item), item.ids, on);
+      if (mode() === "live" && !item.btv) engine.setWatchlist(mtype(item), item.ids, on);
+      if (item.btv) { if (canMyList(item)) { listOverride.set(listKey(item), on); deps.btv?.setList?.(item, on); } return on; }
       if (canMyList(item)) { const k = listKey(item); listOverride.set(k, on); deps.mylist.set(item, on, k); }
       return on;
     }
-    function ratingOf(item) { return item.demo ? demoState.ratings.get(item.title) || 0 : engine.ratingOf(mtype(item), item.ids); }
+    function ratingOf(item) { if (item.btv) return 0; return item.demo ? demoState.ratings.get(item.title) || 0 : engine.ratingOf(mtype(item), item.ids); }
     function setRating(item, value) {
+      if (item.btv) return;   // BingrTV heeft geen beoordelingen
       if (item.demo) { value ? demoState.ratings.set(item.title, value) : demoState.ratings.delete(item.title); return; }
       engine.setRating(mtype(item), item.ids, value);
     }
@@ -190,6 +257,10 @@
     }
     /** Series die je aan het kijken bent, met de volgende aflevering, resterende afleveringen/tijd en een badge. */
     async function continueList() {
+      const [a, b] = await Promise.all([traktContinue(), btvContinue().catch(() => [])]);
+      return [...a, ...b].sort((x, y) => Date.parse(y.lastAt || 0) - Date.parse(x.lastAt || 0));
+    }
+    async function traktContinue() {
       if (mode() !== "live") return mode() === "demo" ? demoContinue() : [];
       const [watched, playback] = await Promise.all([api("/sync/watched/shows?extended=noseasons"), api("/sync/playback/episodes?limit=20").catch(() => [])]);
       const hidden = await hiddenShows();
@@ -225,10 +296,11 @@
     }
     /** Series (nog niet begonnen) en films uit je kijklijst om mee te beginnen. */
     async function startList() {
-      const wl = await watchlist();
+      const [wl, cat] = await Promise.all([watchlist(), btvCat()]);
       const week = 30 * 86400000;
-      return wl.filter(i => i.kind === "movie" ? !movieSeen(i) : !(i.demo ? demoContinue().some(c => c.show.title === i.title) : engine.isWatched("shows", i.ids)))
-        .map(i => ({show: i, movie: i.kind === "movie", season: 1, number: 1, title: "", runtime: i.runtime || 0,
+      const btvSeries = i => cat?.bySeries.get(i.btv);
+      return wl.filter(i => i.btv ? Boolean(btvSeries(i)) && !btvStatus(btvSeries(i)).started : i.kind === "movie" ? !movieSeen(i) : !(i.demo ? demoContinue().some(c => c.show.title === i.title) : engine.isWatched("shows", i.ids)))
+        .map(i => i.btv ? {show: i, movie: false, btv: true, video: btvSeries(i).episodes[0].id, season: btvSeries(i).episodes[0].season, number: btvSeries(i).episodes[0].episode, title: btvSeries(i).episodes[0].title, runtime: 0, badge: null} : ({show: i, movie: i.kind === "movie", season: 1, number: 1, title: "", runtime: i.runtime || 0,
           badge: i.firstAired && Date.now() - Date.parse(i.firstAired) < week && Date.parse(i.firstAired) <= Date.now() ? "new" : null}));
     }
     async function calendar(start, days = 7) {
@@ -332,7 +404,7 @@
           } catch { /* Trakt niet bereikbaar */ }
         }
         if (!item && r.title) item = {kind: r.kind, title: r.title, year: r.year, ids: {tmdb: r.tmdb}, network: "", country: "", runtime: 0};
-        return item ? {...item, myList: true} : null;
+        return item ? {...item, myList: true, at: r.at} : null;
       }));
       return out.filter(Boolean);
     }
@@ -340,12 +412,14 @@
     async function watchlist() {
       if (mode() === "demo") return [...demoState.watchlist].map(byTitle).filter(Boolean);
       const base = mode() === "live" ? unwrap(await api("/sync/watchlist?extended=full")) : [];
-      const mine = await myListItems().catch(() => []);
+      const [tmdbMine, btvMine] = await Promise.all([myListItems().catch(() => []), btvListItems().catch(() => [])]);
+      const mine = btvMine.length ? [...tmdbMine, ...btvMine].sort((a, b) => (b.at || 0) - (a.at || 0)) : tmdbMine;
       const seen = new Set(base.filter(x => Number(x.ids?.tmdb) > 0).map(x => x.kind + ":" + Number(x.ids.tmdb)));
       return [...base, ...mine.filter(x => !seen.has(x.kind + ":" + Number(x.ids?.tmdb)))];
     }
     const progressCache = new Map();
     async function showProgress(item) {
+      if (item.btv) { const sr = (await btvCat())?.bySeries.get(item.btv); if (!sr) return null; const st = btvStatus(sr); return {pct: L.pct(st.completed, st.total), completed: st.completed, aired: st.total}; }
       if (item.demo) { const c = demoContinue().find(x => x.show.title === item.title); return c ? {pct: c.pct, completed: c.completed, aired: c.aired} : null; }
       if (!item.ids?.trakt || mode() !== "live") return null;
       const k = item.ids.trakt;
@@ -353,6 +427,10 @@
       return progressCache.get(k);
     }
     async function history(limit = 40) {
+      const [a, b] = await Promise.all([traktHistory(limit), btvHistory().catch(() => [])]);
+      return b.length ? [...a, ...b].sort((x, y) => Date.parse(y.watchedAt) - Date.parse(x.watchedAt)).slice(0, limit) : a;
+    }
+    async function traktHistory(limit) {
       if (mode() === "demo") {
         return [[D.wachters, 2, 4, "Onder druk", 0], [D.zoutmeer, 3, 7, "Eb", 1], [D.kapitein, 0, 0, "", 2], [D.veerhuis, 2, 3, "Afscheid", 4], [D.zoutmeer, 3, 6, "Dijk", 5], [D.late, 1, 4, "Gasten", 6]]
           .map(([show, season, number, title, d]) => ({item: show, season, number, title, watchedAt: new Date(Date.now() - d * 86400000 - 3600000).toISOString()}));
@@ -403,17 +481,19 @@
     /** Bibliotheek: wat je in je verzameling hebt (films en series). */
     async function library() {
       if (mode() === "demo") return demoLibrary.map(byTitle).filter(Boolean);
-      if (mode() !== "live") return [];
+      const mineBtv = await btvLibrary().catch(() => []);
+      if (mode() !== "live") return mineBtv;
       const [m, sh] = await Promise.all([api("/sync/collection/movies?extended=full").catch(() => []), api("/sync/collection/shows?extended=full").catch(() => [])]);
-      return L.unique([...unwrap(sh, "show"), ...unwrap(m, "movie")]);
+      return L.unique([...unwrap(sh, "show"), ...unwrap(m, "movie"), ...mineBtv]);
     }
     /** Slimme lijsten: samengesteld uit je eigen gegevens (voortgang, kijklijst, beoordelingen). */
     async function smartLists() {
-      const [cont, wl, rated] = await Promise.all([continueList(), watchlist(), ratings()]);
+      const [cont, wl, rated, cat] = await Promise.all([continueList(), watchlist(), ratings(), btvCat()]);
       const started = new Set(cont.map(c => c.show.title));
+      const fresh = i => i.btv ? Boolean(cat?.bySeries.get(i.btv)) && !btvStatus(cat.bySeries.get(i.btv)).started : !started.has(i.title) && !(i.demo ? false : engine.isWatched("shows", i.ids));
       return [
         {id: "almost", items: cont.filter(c => c.completed > 0 && c.pct >= 70 || c.leftEps <= 1).map(c => c.show)},
-        {id: "fresh", items: wl.filter(i => i.kind === "show" && !started.has(i.title) && !(i.demo ? false : engine.isWatched("shows", i.ids)))},
+        {id: "fresh", items: wl.filter(i => i.kind === "show" && fresh(i))},
         {id: "movies", items: wl.filter(i => i.kind === "movie")},
         {id: "top", items: rated.filter(r => r.rating >= 8).sort((a, b) => b.rating - a.rating).map(r => r.item)}
       ];
@@ -424,6 +504,7 @@
       return {id: r.ids?.trakt || r.ids?.slug, name: r.name, count: 0};
     }
     function addToList(list, item) {
+      if (item.btv) return;   // BingrTV zit niet in Trakt
       if (item.demo || list.demo) { const l = demoState.lists.find(x => x.id === list.id); if (l && !l.items.includes(item.title)) l.items.push(item.title); return; }
       engine.addToList(list.id, mtype(item), item.ids);
     }
@@ -470,6 +551,13 @@
     }
 
     async function detail(item) {
+      if (item.btv) {
+        const sr = (await btvCat())?.bySeries.get(item.btv);
+        if (!sr) return item;
+        const st = btvStatus(sr), out = {...item, ...L.btvShow(sr), series: sr, progress: st.total ? {pct: L.pct(st.completed, st.total), completed: st.completed, aired: st.total} : null};
+        if (st.next) out.next = {season: st.next.season, number: st.next.episode, title: st.next.title, runtime: 0, video: st.next.id};
+        return out;
+      }
       if (item.demo || mode() === "demo") {
         const base = {...item};
         if (item.kind === "show") { const c = demoContinue().find(x => x.show.title === item.title); if (c) base.next = {season: c.season, number: c.number, title: c.title, runtime: c.runtime}; base.progress = c ? {pct: c.pct, completed: c.completed, aired: c.aired} : null; }
@@ -487,7 +575,7 @@
       return out;
     }
 
-    return {mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, inMyList, onTraktList, canMyList, listKey, setListOverride, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, topShows, seenSource, movieSeenSource, inBingr, calendar, discover,
+    return {btvOn, btvCat, btvStatus, setSeenOverride, releaseBtv, btvEpProgress, mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, inMyList, onTraktList, canMyList, listKey, setListOverride, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, topShows, seenSource, movieSeenSource, inBingr, calendar, discover,
       continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
       watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, ratingsFor, seasonsOf, episodesOf, clearProgress: () => progressCache.clear()};
   }

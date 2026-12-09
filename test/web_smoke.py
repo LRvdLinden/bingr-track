@@ -28,6 +28,12 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome" if os.path.exists("/usr/bin/google-chrome") else None, args=["--no-sandbox"])
     log_hits = lambda: [u for u in log if any(x in u for x in ("trakt.tv", "tmdb.org", "title-meta"))]
     UID = "11111111-2222-3333-4444-555555555555"
+    # BingrTV (build 229): een serie met twee seizoenen en een losse video, via de openbare functie `bingrtv`
+    BS1, BE1, BE2, BE3, BL1 = "aaaaaaaa-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000011", "bbbbbbbb-0000-4000-8000-000000000012", "bbbbbbbb-0000-4000-8000-000000000021", "cccccccc-0000-4000-8000-0000000000c1"
+    btv_link = lambda n: "https://bingrtv.bingr.online/play.php?f=" + n + "&e=1&s=x"
+    btv_item = lambda i, title, **kw: {"id": i, "title": title, "description": "Over " + title, "cover": btv_link(title), "poster": None, "video": btv_link(title + "v"), "videoHd": None, "sort": 10, "live": True, "inSeries": True, "seriesId": None, "season": 1, "episode": 1, **kw}
+    BTV_LIST = {"ok": True, "ttl": 21600, "series": [{"id": BS1, "title": "Kerstreeks", "description": "Een reeks over kerst", "cover": btv_link("sc"), "poster": btv_link("sp"), "sort": 5}],
+        "items": [btv_item(BE1, "Deel 1", seriesId=BS1), btv_item(BE2, "Deel 2", seriesId=BS1, episode=2), btv_item(BE3, "Deel 3", seriesId=BS1, season=2), btv_item(BL1, "Losse film", sort=50)]}
     AUTH = {"mode": "ok"}
     BTRAKT = {"mode": "none"}   # Trakt-koppeling in het Bingr-account: linked | expired | none
     ONE_PROFILE = {"on": False}   # true: het Bingr-account heeft maar één profiel
@@ -62,6 +68,7 @@ with sync_playwright() as p:
                 "catalogmeta": {"data": {"items": {"srv|s9": {"t": "Trendserie", "y": 2024, "k": "series", "tmdb": 105}}}}}}
             elif act == "get_state": out = {"sections": {"profile.p2": {"data": {"pin": "1234"}}}}
             else: out = {}
+        elif r.url.endswith("/functions/v1/bingrtv"): out = BTV_LIST
         else: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")
         route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps(out))
     def route_all(pg, extra=None):
@@ -413,6 +420,7 @@ with sync_playwright() as p:
         def other(r):
             u = r.request.url
             if "image.tmdb.org" in u: return r.fulfill(status=200, content_type="image/png", body=STILL if "/w780/" in u else POSTER)
+            if "bingrtv.bingr.online" in u: return r.fulfill(status=200, content_type="image/png", body=STILL if "sc" in u or "Deel" in u else POSTER)
             if "/functions/v1/title-meta" in u:
                 hd = {"access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*"}
                 if r.request.method == "OPTIONS": return r.fulfill(status=204, headers=hd)
@@ -609,6 +617,52 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1500)
     check("Trendserie" in pg.locator("#main").inner_text(), "build 16: zonder Trakt toont de Kijklijst Mijn lijst van Bingr")
     check(not errs, "build 16: geen scriptfouten (Kijklijst zonder Trakt): " + "; ".join(errs[:3]))
+    # build 229: BingrTV zonder Trakt-koppeling: Kijklijst, Verder kijken, Geschiedenis, Bibliotheek, detail met seizoenen, gezien per aflevering, Kijklijst-knop
+    P1["doc"] = {"extra": {"a": 1}, "myList": [{"id": "bingrtv|bingrtv:" + BS1.upper(), "at": "2026-12-01T10:00:00Z"}],
+        "watched": [{"id": "bingrtv|bingrtv:" + BE1, "at": "2026-12-02T10:00:00Z"}],
+        "progress": {"bingrtv:" + BE2: {"position": 600, "duration": 1800, "fraction": 0.33, "updatedAt": "2026-12-06T10:00:00Z", "title": "Kerstreeks S1 E2", "playlistID": "bingrtv", "show": BS1, "season": 1, "episode": 2}}}
+    log.clear(); PUTS.clear()
+    pg, errs = live_page(390, 844, "#vandaag"); pg.wait_for_timeout(1500)
+    verder = pg.locator("#sec-verder").inner_text()
+    check("Kerstreeks" in verder and "S1 • A2" in verder and "20 min over" in verder, "btv: Vandaag, Verder kijken toont Kerstreeks S1 • A2 met 20 min over (zonder Trakt) [" + verder.replace("\n", " | ")[:90] + "]")
+    check(pg.locator("#sec-verder .card .bingr-lbl").first.inner_text() == "BingrTV", "btv: kaart heeft het label BingrTV")
+    check(pg.locator("#sec-verder .card img").count() >= 1, "btv: kaart toont de cover van BingrTV")
+    pg.screenshot(path=f"{out}/m-btv-vandaag.png")
+    pg.goto(base + "#lijsten/kijklijst"); pg.wait_for_timeout(1200)
+    check("Kerstreeks" in pg.locator("#main").inner_text(), "btv: Kijklijst toont de serie uit Mijn lijst (sleutel met hoofdletters)")
+    pg.goto(base + "#lijsten/geschiedenis"); pg.wait_for_timeout(1200)
+    hist = pg.locator("#main").inner_text()
+    check("Kerstreeks" in hist and "Deel 2" in hist and "Deel 1" in hist, "btv: Geschiedenis toont afleveringen uit watched en progress")
+    pg.goto(base + "#lijsten/bibliotheek"); pg.wait_for_timeout(1200)
+    check("Kerstreeks" in pg.locator("#main").inner_text(), "btv: Bibliotheek toont de serie")
+    check(not [u for u in log if "trakt.tv" in u or "title-meta" in u or "tmdb.org" in u], "btv: geen verzoeken naar Trakt, TMDB of title-meta")
+    pg.goto(base + "#lijsten/kijklijst"); pg.wait_for_timeout(1000)
+    pg.locator(".rows .row-main", has_text="Kerstreeks").first.click(); pg.wait_for_selector(".sheet .btv-ep"); pg.wait_for_timeout(400)
+    pg.screenshot(path=f"{out}/m-btv-detail.png")
+    sheet = pg.locator(".sheet").inner_text()
+    check("Kerstreeks" in sheet and "BingrTV" in sheet and "Een reeks over kerst" in sheet and "Afleveringen: 3" in sheet, "btv: detail met titel, beschrijving en aantal afleveringen")
+    check(pg.locator(".sheet .rt-chip").count() == 2 and pg.locator(".sheet .btv-ep").count() == 2, "btv: twee seizoenen, seizoen 1 toont twee afleveringen")
+    check(pg.locator(".sheet .btv-ep .check").nth(0).get_attribute("aria-pressed") == "true" and pg.locator(".sheet .btv-ep .check").nth(1).get_attribute("aria-pressed") == "false", "btv: aflevering 1 staat op gezien, aflevering 2 niet")
+    check(pg.locator(".sheet .next b").inner_text().startswith("S1 • A2"), "btv: volgende aflevering is S1 • A2")
+    pg.locator(".sheet .btv-ep .check").nth(1).click(); pg.wait_for_timeout(1200)
+    p1 = [d for sec, d in PUTS if sec == "profile.p1"]
+    check(len(p1) == 1 and any(e["id"] == "bingrtv|bingrtv:" + BE2 for e in p1[0]["watched"]) and "bingrtv:" + BE2 not in p1[0].get("progress", {}) and p1[0]["extra"] == {"a": 1}, "btv: gezien schrijft watched, haalt de voortgang weg en laat de rest staan")
+    check(pg.locator(".sheet .btv-ep .check").nth(1).get_attribute("aria-pressed") == "true", "btv: aflevering 2 toont meteen gezien")
+    pg.locator(".sheet .rt-chip").nth(1).click(); pg.wait_for_timeout(300)
+    check(pg.locator(".sheet .btv-ep").count() == 1 and "Deel 3" in pg.locator(".sheet .btv-ep").inner_text(), "btv: seizoen 2 toont aflevering Deel 3")
+    wl = pg.locator('.sheet .actions button').first
+    check(wl.inner_text().strip() == "✓ In Mijn lijst", "btv: knop toont ✓ In Mijn lijst")
+    PUTS.clear(); wl.click(); pg.wait_for_timeout(1200)
+    p1 = [d for sec, d in PUTS if sec == "profile.p1"]
+    check(len(p1) == 1 and not p1[0]["myList"] and "bingrtv|bingrtv:" + BS1.upper() in p1[0]["removed"]["myList"], "btv: uitzetten haalt de serie uit myList en zet hem in removed.myList")
+    check(wl.inner_text().strip() == "+ Aan Mijn lijst", "btv: knop wordt + Aan Mijn lijst")
+    PUTS.clear(); wl.click(); pg.wait_for_timeout(1200)
+    p1 = [d for sec, d in PUTS if sec == "profile.p1"]
+    check(len(p1) == 1 and [e["id"] for e in p1[0]["myList"]] == ["bingrtv|bingrtv:" + BS1], "btv: aanzetten schrijft bingrtv|bingrtv:<uuid> in myList (zonder Trakt-id)")
+    check(pg.locator(".sheet a[href*='titel/?btv=']").count() == 1, "btv: Open in Bingr gaat naar bingr.online/titel/?btv=<uuid>")
+    check(not errs, "btv: geen scriptfouten: " + "; ".join(errs[:3]))
+    # terug naar het beginprofiel van de nepserver
+    P1["doc"] = None
     # native voorkeuren (iOS-schil: niet-persistente opslag)
     def bridge_page(prefs):
         ctx = b.new_context(viewport={"width": 390, "height": 844}, locale="nl-NL"); bp = ctx.new_page(); berrs = []

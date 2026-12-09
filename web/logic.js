@@ -146,6 +146,88 @@
     return {doc: {...base, myList: list.filter(e => !mine(e)), removed: {...removed, myList: gone}, updatedAt: stampISO}, changed: true};
   }
 
+
+  // ---- BingrTV (build 229): eigen content van Bingr, zonder Trakt-id. Opslag in het gewone Bingr-profiel (docs: contract 229) ----
+  // myList / watched: id `bingrtv|bingrtv:<uuid>`; progress: sleutel `bingrtv:<video-uuid>` met playlistID "bingrtv". Hoofdletters in een uuid tellen niet.
+  const BTV_SID = "bingrtv";
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const lc = v => typeof v === "string" ? v.trim().toLowerCase() : "";
+  const isUuid = v => UUID_RE.test(String(v || ""));
+  /** Sleutel in myList/watched voor een serie- of video-uuid. */
+  const btvKey = uuid => BTV_SID + "|bingrtv:" + lc(uuid);
+  /** Sleutel in progress voor een video-uuid. */
+  const btvProgressKey = uuid => "bingrtv:" + lc(uuid);
+  /** Uuid uit `bingrtv|bingrtv:<uuid>` (prefixed) of uit `bingrtv:<uuid>`; anders null. */
+  function btvIdOf(key, prefixed = true) {
+    const m = (prefixed ? /^bingrtv\|bingrtv:([^|]+)$/i : /^bingrtv:([^|]+)$/i).exec(String(key));
+    return m && isUuid(m[1]) ? m[1].toLowerCase() : null;
+  }
+  const clamp01 = n => Math.max(0, Math.min(1, n));
+  /** Maakt van het antwoord van `bingrtv` (list, v2) een catalogus: series met seizoenen en afleveringen, opzoeken per serie en per video.
+   *  Een antwoord zonder `series` (oude server) telt elke video als losse serie. Zonder bruikbaar antwoord: null. */
+  function btvCatalog(raw) {
+    if (!raw || typeof raw !== "object" || raw.ok === false || !Array.isArray(raw.items)) return null;
+    const text = v => typeof v === "string" ? v.trim() : "";
+    const url = v => typeof v === "string" && /^https:\/\//i.test(v) ? v : "";
+    const posInt = (v, d) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? n : d; };
+    const v2 = Array.isArray(raw.series);
+    const items = raw.items.filter(i => i && isUuid(i.id) && text(i.title)).map((i, order) => ({id: lc(i.id), title: text(i.title), description: text(i.description), cover: url(i.cover), poster: url(i.poster),
+      sort: Number(i.sort) || 0, order, seriesId: isUuid(i.seriesId) ? lc(i.seriesId) : null, season: posInt(i.season, 1), episode: posInt(i.episode, 1), inSeries: v2 ? i.inSeries === true : i.inSeries !== false}));
+    const cmp = (a, b) => a.season - b.season || a.episode - b.episode || a.sort - b.sort || a.order - b.order;
+    const ep = i => ({id: i.id, title: i.title, description: i.description, cover: i.cover || i.poster, season: i.season, episode: i.episode, sort: i.sort});
+    const make = (head, eps, order) => {
+      const episodes = eps.sort(cmp).map(ep), seasons = [];
+      for (const e of episodes) { let s = seasons.find(x => x.number === e.season); if (!s) { s = {number: e.season, episodes: []}; seasons.push(s); } s.episodes.push(e); }
+      return {id: head.id, title: head.title, description: head.description, cover: head.cover || head.poster, poster: head.poster || head.cover, sort: Number(head.sort) || 0, order, episodes, seasons};
+    };
+    const list = [];
+    if (v2) for (const s of raw.series) {
+      if (!s || !isUuid(s.id) || !text(s.title)) continue;
+      const id = lc(s.id), eps = items.filter(i => i.inSeries && i.seriesId === id);
+      if (eps.length) list.push(make({id, title: text(s.title), description: text(s.description), cover: url(s.cover), poster: url(s.poster), sort: s.sort}, eps, list.length));
+    }
+    for (const i of items) if (i.inSeries && !i.seriesId) list.push(make(i, [{...i, season: 1, episode: 1}], list.length));   // losse video = serie met één aflevering
+    list.sort((a, b) => a.sort - b.sort || a.order - b.order);
+    const bySeries = new Map(list.map(s => [s.id, s])), byVideo = new Map();
+    for (const s of list) for (const e of s.episodes) byVideo.set(e.id, {series: s, episode: e});
+    const ttl = Number(raw.ttl);
+    return {series: list, bySeries, byVideo, ttl: Number.isFinite(ttl) && ttl > 0 ? ttl : 21600};
+  }
+  /** Een BingrTV-serie als Track-item (een serie zonder Trakt-id). */
+  const btvShow = s => ({kind: "show", btv: s.id, title: s.title, year: 0, ids: {}, network: "BingrTV", country: "", runtime: 0, overview: s.description || "", rating: 0, genres: [], status: "", tagline: "",
+    firstAired: "", poster: s.poster || s.cover || "", cover: s.cover || s.poster || ""});
+  /** Wijzigt `myList` of `watched` van een profielsectie voor een BingrTV-uuid. Geeft {doc, changed}. Alleen aan/uit van die sleutel; de rest blijft.
+   *  Aan: sleutel erbij (een oude verwijdering vervalt). Uit: sleutel weg en in `removed.<veld>` met de tijd. Bij `watched` aan valt ook `progress[bingrtv:<uuid>]` weg. */
+  function btvEdit(doc, field, uuid, on, at) {
+    const base = doc && typeof doc === "object" ? doc : {}, id = lc(uuid);
+    const iso = new Date(at).toISOString(), keyOf = e => typeof e === "string" ? e : e?.id;
+    const obj = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+    const list = Array.isArray(base[field]) ? base[field] : [];
+    const removed = obj(base.removed), gone = {...obj(removed[field])};
+    const mine = e => typeof keyOf(e) === "string" && btvIdOf(keyOf(e)) === id;
+    const present = list.filter(e => mine(e) && !e?.removed);
+    let next = {...base}, changed = false;
+    if (on) {
+      if (!present.length) {
+        for (const k of Object.keys(gone)) if (btvIdOf(k) === id) delete gone[k];
+        next = {...next, [field]: [...list.filter(e => !mine(e)), {id: btvKey(id), at: iso}], removed: {...removed, [field]: gone}}; changed = true;
+      }
+      if (field === "watched") {
+        const prog = obj(base.progress), key = Object.keys(prog).find(k => btvIdOf(k, false) === id);
+        if (key) {
+          const rest = {...prog}; delete rest[key];
+          next = {...next, progress: rest, removed: {...obj(next.removed), progress: {...obj(obj(next.removed).progress), [key]: iso}}}; changed = true;
+        }
+      }
+    } else if (present.length) {
+      for (const e of present) gone[keyOf(e)] = iso;
+      next = {...next, [field]: list.filter(e => !mine(e)), removed: {...removed, [field]: gone}}; changed = true;
+    }
+    if (!changed) return {doc: base, changed: false};
+    next.updatedAt = iso;
+    return {doc: next, changed: true};
+  }
+
   /** Maakt van de Bingr-secties een zoekindex. Zonder bruikbare gegevens: null. Schrijft nooit iets terug. */
   function bingrIndex(profile, catalog) {
     if (!profile || typeof profile !== "object") return null;
@@ -184,8 +266,36 @@
       }
     }
     const kindOf = item => item.kind === "movie" ? "movie" : "show";
+    // BingrTV: Mijn lijst, gezien en voortgang (zie btvIdOf); per uuid wint de nieuwste gebeurtenis
+    const newestBy = map => { const out = new Map(); for (const [id, e] of map) { const u = btvIdOf(id); if (!u) continue; const old = out.get(u); if (!old || e.at > old.at || (e.at === old.at && !e.on)) out.set(u, e); } return out; };
+    const btvListed = newestBy(events(profile.myList, rem.myList)), btvSeen = newestBy(watched);
+    const progRaw = profile.progress && typeof profile.progress === "object" && !Array.isArray(profile.progress) ? profile.progress : {};
+    const progGone = rem.progress && typeof rem.progress === "object" ? rem.progress : {};
+    const btvProg = new Map();
+    for (const [key, v] of Object.entries(progRaw)) {
+      const video = btvIdOf(key, false);
+      if (!video || !v || typeof v !== "object" || (v.playlistID != null && v.playlistID !== BTV_SID)) continue;
+      const at = stamp(v.updatedAt ?? v.at ?? 0);
+      if (progGone[key] != null && stamp(progGone[key]) >= at) continue;
+      const position = Math.max(0, Number(v.position) || 0), duration = Math.max(0, Number(v.duration) || 0);
+      const fraction = clamp01(Number.isFinite(Number(v.fraction)) && v.fraction !== null && v.fraction !== "" ? Number(v.fraction) : duration > 0 ? position / duration : 0);
+      const old = btvProg.get(video);
+      if (!old || at > old.updatedAt) btvProg.set(video, {video, show: isUuid(v.show) ? lc(v.show) : null, season: Math.floor(Number(v.season)) || 0, episode: Math.floor(Number(v.episode)) || 0, position, duration, fraction, updatedAt: at, title: String(v.title || "")});
+    }
+    const btvOn = e => Boolean(e?.on);
     return {
-      size: watched.size + library.size,
+      size: watched.size + library.size + [...btvListed.values()].filter(btvOn).length + btvProg.size,
+      /** Wijzigt als Mijn lijst, gezien of voortgang van BingrTV verandert (ook bij gelijk aantal). */
+      sig: [...btvListed].map(([u, e]) => u + (e.on ? "+" : "-") + e.at).join(",") + "|" + [...btvSeen].map(([u, e]) => u + (e.on ? "+" : "-") + e.at).join(",") + "|" + [...btvProg.values()].map(p => p.video + p.updatedAt).join(","),
+      /** Series in Mijn lijst (uuid van de serie, of van de video bij een losse video), nieuwste eerst. */
+      btvList: () => [...btvListed].filter(([, e]) => e.on).map(([id, e]) => ({id, at: e.at})).sort((a, b) => b.at - a.at),
+      btvInList: id => btvOn(btvListed.get(lc(id))),
+      btvWatched: video => btvOn(btvSeen.get(lc(video))),
+      /** Gezien-gebeurtenissen (video-uuid en tijd), nieuwste eerst. */
+      btvWatchedAll: () => [...btvSeen].filter(([, e]) => e.on).map(([video, e]) => ({video, at: e.at})).sort((a, b) => b.at - a.at),
+      /** Voortgang van afleveringen die niet (meer) als gezien staan, nieuwste eerst. */
+      btvProgress: () => [...btvProg.values()].filter(p => { const w = btvSeen.get(p.video); return !(w?.on && w.at >= p.updatedAt); }).sort((a, b) => b.updatedAt - a.updatedAt),
+
       movieWatched: item => newest(forms(item).map(f => "w:m:" + f)),
       showWatched: item => newest(forms(item).map(f => "w:s:" + f)),
       episodeWatched: (item, s, e) => newest(forms(item).map(f => "w:e:" + f + "|" + s + "-" + e)),
@@ -288,7 +398,7 @@
     for (let i = 0; i < n; i++) { if (i < a.length) out.push(a[i]); if (i < b.length) out.push(b[i]); }
     return out;
   }
-  const unique = (items, key = x => x.kind + ":" + (x.ids?.trakt || x.ids?.demo || x.title)) => { const seen = new Set(); return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
+  const unique = (items, key = x => x.btv ? "btv:" + x.btv : x.kind + ":" + (x.ids?.trakt || x.ids?.demo || x.title)) => { const seen = new Set(); return (items || []).filter(x => { const k = key(x); if (seen.has(k)) return false; seen.add(k); return true; }); };
 
   // taal in de browser: Nederlands zodra het ergens in de talenlijst staat, anders de eerste ondersteunde taal, anders Engels
   function pickLang(codes, resolve) {
@@ -296,6 +406,7 @@
     return found.includes("nl") ? "nl" : (found[0] || "en");
   }
   const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle, externalId, listServerID, myListMatches, myListEdit, FALLBACK_SID,
+    BTV_SID, btvKey, btvProgressKey, btvIdOf, btvCatalog, btvShow, btvEdit, isUuid,
     verifyPin, duration,
     dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique, pickLang};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackLogic = api;

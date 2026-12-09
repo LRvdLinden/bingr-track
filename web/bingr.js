@@ -121,11 +121,24 @@
     let flushing = null;
     const uid = () => session?.user?.id || "";
     const mineOps = () => queue().filter(o => o.uid === uid());
-    const same = (a, b) => a.uid === b.uid && a.pid === b.pid && a.id === b.id && a.at === b.at;
+    // Soort wijziging: zonder `t` = Mijn lijst met een TMDB-titel; "btvlist" / "btvwatched" = BingrTV (serie in Mijn lijst, aflevering gezien). Zelfde id, andere soort = andere wijziging.
+    const kindOf = o => o.t || "tmdb";
+    const sameItem = (a, b) => a.uid === b.uid && a.pid === b.pid && a.id === b.id && kindOf(a) === kindOf(b);
+    const same = (a, b) => sameItem(a, b) && a.at === b.at;
     async function mainServerID() {
       try { const r = await device("get_sources"); const id = r?.mainSourceID || r?.sources?.find?.(x => x?.id && !x.deleted)?.id; return typeof id === "string" && id ? id : null; } catch { return null; }
     }
+    async function applyBtv(op) {
+      const L = root.TrackLogic || require("./logic.js");
+      const name = "profile." + op.pid, uuid = L.btvIdOf("bingrtv|" + op.id);
+      if (!uuid) return;
+      const r = await device("get_state", {sections: [name]});
+      const doc = r?.sections?.[name]?.data;
+      const res = L.btvEdit(doc, kindOf(op) === "btvlist" ? "myList" : "watched", uuid, op.on, op.at);
+      if (res.changed) await device("put_state", {section: name, data: res.doc});
+    }
     async function applyMyList(op) {
+      if (kindOf(op) !== "tmdb") return applyBtv(op);
       const L = root.TrackLogic || require("./logic.js");
       const name = "profile." + op.pid;
       const r = await device("get_state", {sections: [name, "catalogmeta"]});
@@ -163,8 +176,42 @@
       if (flushing) await flushing.catch(() => 0);   // lopende ronde eerst; daarna een eigen ronde voor deze wijziging
       return (await flushMyList()) === 0;
     }
+    async function setBtv(t, profileID, uuid, on) {
+      const L = root.TrackLogic || require("./logic.js");
+      const u = String(uuid || "").toLowerCase();
+      if (!session || !profileID || !L.isUuid(u)) return false;
+      const o = {uid: uid(), pid: profileID, id: "bingrtv:" + u, t, on: Boolean(on), at: Date.now(), m: {}};
+      const q = queue().filter(x => !sameItem(x, o)); q.push(o); saveQueue(q);
+      if (flushing) await flushing.catch(() => 0);
+      return (await flushMyList()) === 0;
+    }
+    /** Zet een BingrTV-serie (serie-uuid, of video-uuid bij een losse video) in Mijn lijst aan of uit. true = verwerkt, false = in de wachtrij. */
+    const setBtvList = (profileID, seriesID, on) => setBtv("btvlist", profileID, seriesID, on);
+    /** Markeert een BingrTV-aflevering (video-uuid) als gezien of niet gezien; gezien haalt de voortgang weg. */
+    const setBtvWatched = (profileID, videoID, on) => setBtv("btvwatched", profileID, videoID, on);
     const pendingMyList = profileID => mineOps().filter(o => o.pid === profileID);
-    return {ok, login, restore, libraryState, setMyList, flushMyList, pendingMyList, logout, profiles, profileLock, traktConfig, traktTokens, saveTraktTokens, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
+    /** Openstaande BingrTV-wijzigingen: [{id (uuid), t: "btvlist"|"btvwatched", on}]. */
+    const pendingBtv = profileID => mineOps().filter(o => o.pid === profileID && kindOf(o) !== "tmdb").map(o => ({id: o.id.slice(8), t: o.t, on: o.on}));
+    // ---- BingrTV-lijst (openbare functie `bingrtv`, alleen de publishable key): kort gecached, links verlopen na `ttl` ----
+    let btvCache = null, btvBusy = null;
+    /** De BingrTV-catalogus (series, seizoenen, afleveringen) of null. Een mislukte verversing geeft de laatste lijst terug zolang die er is. */
+    function btvCatalog(force = false) {
+      if (!ok()) return Promise.resolve(null);
+      if (!force && btvCache && Date.now() < btvCache.until) return Promise.resolve(btvCache.cat);
+      if (btvBusy) return btvBusy;
+      btvBusy = (async () => {
+        const L = root.TrackLogic || require("./logic.js");
+        try {
+          const r = await http(base + "/functions/v1/bingrtv", {action: "list", v: 2}, {apikey: key}, "POST");
+          const cat = r.status === 200 ? L.btvCatalog(r.data) : null;
+          if (cat) { btvCache = {cat, until: Date.now() + Math.min(cat.ttl * 500, 20 * 60000)}; return cat; }
+        } catch { /* offline of functie onbereikbaar */ }
+        if (btvCache) btvCache.until = Date.now() + 60000;   // over een minuut opnieuw proberen; zolang toont Track de laatste lijst
+        return btvCache ? btvCache.cat : null;
+      })().finally(() => { btvBusy = null; });
+      return btvBusy;
+    }
+    return {ok, login, restore, libraryState, setMyList, setBtvList, setBtvWatched, btvCatalog, flushMyList, pendingMyList, pendingBtv, logout, profiles, profileLock, traktConfig, traktTokens, saveTraktTokens, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
   }
   const api = {create};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackBingr = api;

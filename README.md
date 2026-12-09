@@ -84,3 +84,7 @@ De Android-app (`android/`, Kotlin, Jetpack Compose, Material 3) is een schil om
 - Trakt: koppelen gebeurt alleen in Bingr; native Instellingen toont alleen de status. `window.TrackNative` (netwerk naar Bingr en Trakt, pincontrole, Trakt-kluis in de Android Keystore) blijft beschikbaar, alleen voor de vertrouwde herkomst.
 - Beoordelingsvraag (Play In-App Review): de eerste keer 4 uur na het eerste gebruik op dit toestel, daarna hooguit een keer per week, 6 seconden na een rustig moment (pagina geladen, app in beeld, profiel gekozen, geen menu of dialoog open; niet bij inloggen, profielkeuze of pincode).
 - Teksten staan in `android/app/src/main/res/values/strings.xml` (EN) en `values-nl/strings.xml` (NL).
+
+## BingrTV (build 229)
+
+BingrTV-series (eigen content van Bingr) staan in Track zonder Trakt-id of Trakt-koppeling. Ze komen uit het gewone Bingr-profiel (`myList` met `bingrtv|bingrtv:<uuid>`, `watched` met dezelfde sleutel en `progress["bingrtv:<video>"]`) en uit de openbare functie `bingrtv` (`{"action":"list","v":2}`, alleen de publishable key; `bingr.js` `btvCatalog`, kort gecached). Track toont ze in Kijklijst, Verder kijken, Geschiedenis, Bibliotheek en een detailpagina met seizoenen en afleveringen. "+ Kijklijst" en de gezien-markering per aflevering schrijven naar het profiel via dezelfde wachtrij als Mijn lijst (`setBtvList`, `setBtvWatched`). Niet voor kinderprofielen; een sleutel waarvan de serie niet in de lijst staat wordt niet getoond maar blijft staan. Tests: `test/btv.test.js`.

@@ -199,7 +199,10 @@
       clear: k => hasBridge() ? native("clearTraktSession", {scope: vaultScope(k)}) : store.del(sk(k))
     }
   });
-  const data = TrackData.create({engine, clientID, kv: ratingsKV(), bingr: () => S.bingrIdx, mylist: {ready: () => Boolean(bingr.session && S.profile && !S.profile.local && S.profile.id), set: (item, on, key) => { void writeMyList(item, on, key); }}, demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
+  const data = TrackData.create({engine, clientID, kv: ratingsKV(), bingr: () => S.bingrIdx, mylist: {ready: () => Boolean(bingr.session && S.profile && !S.profile.local && S.profile.id), set: (item, on, key) => { void writeMyList(item, on, key); }},
+    // BingrTV: niet in kinderprofielen en niet zonder Bingr-profiel; lijst via de openbare functie `bingrtv`, wijzigingen naar het Bingr-profiel
+    btv: {enabled: () => Boolean(bingr.session && S.profile && !S.profile.local && !S.profile.kids), catalog: () => bingr.btvCatalog(), setList: (item, on) => { void writeBtv("btvlist", item.btv, on); }, setSeen: (en, on) => { void writeBtv("btvwatched", en.video, on); }},
+    demo: () => window.TRACK_TEST_DEMO === true});   // voorbeeldgegevens bestaan alleen in tests
 
   // korte geheugencache: tabwissels voelen direct aan, wijzigingen maken hem leeg
   const memo = new Map();
@@ -231,14 +234,15 @@
   /** Poster: verloop met titel; de afbeelding komt er via Bingr overheen zodra hij er is. */
   function poster(item, cls = "", wide = false) {
     const art = h("div", {class: "art g" + (item.g ?? L.gradIndex(item.title)) + " " + cls}, h("span", {class: "t"}, item.title));
-    if (!item.demo && bingr.ok()) {
-      art._load = () => posterFor(item).then(p => {
-        const src = wide ? p?.backdrop || p?.poster : p?.poster;
+    if (!item.demo && (bingr.ok() || item.btv)) {
+      const paint = src => {
         if (!src || !art.isConnected) return;
         const img = h("img", {alt: "", decoding: "async", referrerpolicy: "no-referrer"});
         img.addEventListener("load", () => art.classList.add("has-img"));
         img.src = src; art.prepend(img);
-      });
+      };
+      // BingrTV levert zijn eigen afbeeldingen mee (poster of cover); de rest komt via title-meta
+      art._load = item.btv ? () => paint(wide ? item.cover || item.poster : item.poster || item.cover) : () => posterFor(item).then(p => paint(wide ? p?.backdrop || p?.poster : p?.poster));
       io ? io.observe(art) : art._load();
     }
     return art;
@@ -358,10 +362,10 @@
   async function loadBingr(p, quiet) {
     if (!p || p.local || !bingr.session) { if (S.bingrIdx) { S.bingrIdx = null; invalidate(); } return false; }
     try {
-      const lib = await bingr.libraryState(p.id);
+      const [lib] = await Promise.all([bingr.libraryState(p.id), p.kids ? null : bingr.btvCatalog().catch(() => null)]);   // BingrTV-lijst ook meteen ophalen (gecached)
       if (S.profile?.id !== p.id) return false;
       const idx = lib ? L.bingrIndex(lib.profile, lib.catalog) : null;
-      const changed = (idx?.size || 0) !== (S.bingrIdx?.size || 0);
+      const changed = (idx?.size || 0) !== (S.bingrIdx?.size || 0) || (idx?.sig || "") !== (S.bingrIdx?.sig || "");
       S.bingrIdx = idx; S.bingrAt = Date.now();
       if (changed) { invalidate(); if (!S.switching && S.routed && !S.gated) renderTab(); }
       return Boolean(lib);
@@ -382,13 +386,24 @@
     const fresh = await loadBingr(p, true);
     if (!fresh || S.profile?.id !== p.id) return;
     const open = new Set(bingr.pendingMyList(p.id).map(o => o.id));
+    data.releaseBtv(bingr.pendingBtv(p.id));
     for (const o of ops) { const m = /^tmdb-(movie|tv)-(\d+)$/.exec(o.id); if (m && !open.has(o.id)) data.setListOverride((m[1] === "movie" ? "movie" : "show") + ":tmdb:" + m[2], null); }
     invalidate(); if (S.routed && !S.gated) renderTab();
+  }
+  /** BingrTV: serie in Mijn lijst (`btvlist`, serie-uuid) of aflevering gezien (`btvwatched`, video-uuid) naar het Bingr-profiel schrijven. Faalt het,
+   *  dan blijft het in de wachtrij (bingr.js), staat de wijziging al in beeld (override) en komt er een korte melding. */
+  async function writeBtv(kind, uuid, on) {
+    const p = S.profile; if (!p || p.local || !uuid) return;
+    let done = false;
+    try { done = kind === "btvlist" ? await bingr.setBtvList(p.id, uuid, on) : await bingr.setBtvWatched(p.id, uuid, on); } catch { done = false; }
+    if (!done) { toast(t(kind === "btvlist" ? "mylistRetry" : "btvSeenRetry")); return; }
+    await settleMyList(p, []);
   }
   /** Openstaande wijzigingen van Mijn lijst tonen en opnieuw proberen (bij profielkeuze, online en bij terugkeer). */
   async function syncMyList() {
     const p = S.profile; if (!p || p.local || !bingr.session) return;
     const ops = bingr.pendingMyList(p.id);
+    for (const o of bingr.pendingBtv(p.id)) o.t === "btvlist" ? data.setListOverride("btv:" + o.id, o.on) : data.setSeenOverride(o.id, o.on);
     for (const o of ops) { const m = /^tmdb-(movie|tv)-(\d+)$/.exec(o.id); if (m) data.setListOverride((m[1] === "movie" ? "movie" : "show") + ":tmdb:" + m[2], o.on); }
     if (!ops.length) return;
     try { await bingr.flushMyList(); } catch { return; }
@@ -626,15 +641,15 @@
   const traktReady = () => data.mode() === "live" || data.mode() === "demo";
   /** Acties die Trakt nodig hebben (gezien, kijklijst, beoordelen, lijsten): zonder koppeling dezelfde melding in plaats van een koppelscherm. */
   function needTrakt(item) {
-    if (item?.demo || traktReady()) return false;
+    if (item?.demo || item?.btv || traktReady()) return false;   // BingrTV heeft geen Trakt nodig
     openTrakt(); return true;
   }
   /** Kijklijst werkt met Trakt, met Mijn lijst van Bingr, of met allebei: alleen als geen van beide kan, de uitleg over koppelen. */
   function needList(item) {
-    if (item?.demo || traktReady() || data.canMyList(item)) return false;
+    if (item?.demo || item?.btv || traktReady() || data.canMyList(item)) return false;
     openTrakt(); return true;
   }
-  const listTargets = item => ({trakt: traktReady() && !item.demo, my: data.canMyList(item)});
+  const listTargets = item => ({trakt: traktReady() && !item.demo && !item.btv, my: data.canMyList(item)});
   /** Teksten bij Kijklijst: noemt Mijn lijst zodra die meedoet. */
   const addLabel = item => { const g = listTargets(item); return g.trakt && g.my ? t("addBoth") : g.my ? t("addMyListOnly") : t("addWatchlist"); };
   const removeLabel = item => { const g = listTargets(item); return g.trakt && g.my ? t("removeBoth") : g.my ? t("removeMyListOnly") : t("removeWatchlist"); };
@@ -656,9 +671,10 @@
   }
 
   // ---------- details van een titel ----------
-  const bingrURL = item => "https://bingr.online/titel/?" + new URLSearchParams({type: item.kind === "movie" ? "movie" : "tv", q: item.title, ...(item.year ? {y: item.year} : {}), ...(Number(item.ids?.tmdb) > 0 ? {id: item.ids.tmdb} : {})});
+  const bingrURL = item => item.btv ? "https://bingr.online/titel/?btv=" + encodeURIComponent(item.btv) : "https://bingr.online/titel/?" + new URLSearchParams({type: item.kind === "movie" ? "movie" : "tv", q: item.title, ...(item.year ? {y: item.year} : {}), ...(Number(item.ids?.tmdb) > 0 ? {id: item.ids.tmdb} : {})});
   const demoNote = () => { if (!S.demoToasted) { S.demoToasted = true; toast(t("demoAction")); } };
   function openDetail(item) {
+    if (item.btv) { openBtvDetail(item); return; }
     openSheet(item.title, (box, close) => {
       const body = h("div", {class: "stack"});
       const hero = h("div", {class: "dhero g" + (item.g ?? L.gradIndex(item.title))}, h("h2", null, item.title));
@@ -707,6 +723,57 @@
           body.append(sel);
         }
       })();
+    });
+  }
+  /** Detailpagina van een BingrTV-serie: seizoenen en afleveringen met een gezien-markering per aflevering (schrijft naar het Bingr-profiel), zonder Trakt. */
+  function openBtvDetail(item) {
+    openSheet(item.title, (box, close) => {
+      const body = h("div", {class: "stack"});
+      const hero = h("div", {class: "dhero g" + L.gradIndex(item.title)}, h("h2", null, item.title));
+      const heroSrc = item.cover || item.poster;
+      if (heroSrc) { const img = h("img", {alt: "", referrerpolicy: "no-referrer", decoding: "async"}); img.src = heroSrc; hero.prepend(img); }
+      box.append(sheetHead(t("show"), close), hero, body);
+      body.append(h("div", {class: "skel"}, h("span", {class: "sr"}, t("loading")))); body.firstChild.style.height = "90px";
+      let season = null;
+      const refresh = async () => { const d = await data.detail(item).catch(() => item); if (box.isConnected) draw(d); };
+      function episodeRow(ep, d) {
+        const en = {show: item, season: ep.season, number: ep.episode, title: ep.title, video: ep.id};
+        const art = h("div", {class: "art g" + L.gradIndex(ep.title), "data-video": ep.id});
+        if (ep.cover) { const img = h("img", {alt: "", referrerpolicy: "no-referrer", decoding: "async", loading: "lazy"}); img.addEventListener("load", () => art.classList.add("has-img")); img.src = ep.cover; art.prepend(img); }
+        const frac = data.btvEpProgress(ep.id);
+        const bar = frac > 0 ? h("div", {class: "bar"}, progressFill(frac * 100)) : null;
+        const check = checkButton(en, () => { void refresh(); });
+        return h("div", {class: "row btv-ep"}, art, h("div", {class: "row-main"}, h("div", {class: "row-title"}, ep.title), h("div", {class: "row-sub"}, epText(ep.season, ep.episode) + (ep.description ? " - " + ep.description : "")), bar), check);
+      }
+      function draw(d) {
+        const sr = d.series;
+        if (!sr) { body.replaceChildren(h("div", {class: "note"}, h("span", null, t("loadFailed")), h("button", {type: "button", class: "btn sm", onclick: () => { void refresh(); }}, t("retry")))); return; }
+        const seasons = sr.seasons;
+        if (season == null || !seasons.some(x => x.number === season)) season = (seasons.find(x => x.episodes.some(e => e.id === d.next?.video)) || seasons[0])?.number ?? null;
+        body.replaceChildren(h("p", {class: "facts"}, [t("show"), "BingrTV", t("btvEpisodesN", sr.episodes.length)].join(" · ")));
+        if (d.progress?.aired) body.append(h("div", null, h("div", {class: "bar"}, progressFill(d.progress.pct)), h("p", {class: "small"}, t("epsSeen", d.progress.completed, d.progress.aired))));
+        if (d.next) {
+          const en = {show: item, season: d.next.season, number: d.next.number, title: d.next.title, video: d.next.video};
+          body.append(h("div", {class: "next"}, h("div", null, h("span", null, t("nextEpisode")), h("b", null, epText(d.next.season, d.next.number) + (d.next.title ? " · " + d.next.title : ""))), checkButton(en, () => { void refresh(); })));
+        }
+        body.append(h("p", null, sr.description || t("overviewMissing")), h("div", {class: "tags"}, h("span", {class: "bingr-tag"}, "BingrTV")));
+        const actions = h("div", {class: "actions"});
+        if (data.canMyList(item)) {
+          const wl = h("button", {type: "button", class: "btn ghost sm"});
+          const label = () => { const on = data.inWatchlist(item); wl.textContent = on ? "✓ " + inLabel(item) : "+ " + addLabel(item); wl.setAttribute("aria-pressed", String(on)); };
+          wl.onclick = () => { data.toggleWatchlist(item); invalidate(); label(); };
+          label(); actions.append(wl);
+        }
+        actions.append(ext(bingrURL(item), {class: "btn sm"}, t("openInBingr")));
+        body.append(actions);
+        const sec = h("section", {class: "stack btv-eps", "aria-label": t("rtEpisodes")}, h("h3", null, t("rtEpisodes")));
+        if (seasons.length > 1) sec.append(h("div", {class: "rt-nav", role: "group", "aria-label": t("rtEpisodes")}, seasons.map(x => h("button", {type: "button", class: "rt-chip", "aria-pressed": String(x.number === season),
+          onclick: () => { season = x.number; draw(d); }}, t("seasonN", x.number)))));
+        const eps = seasons.find(x => x.number === season)?.episodes || [];
+        sec.append(eps.length ? h("div", {class: "rows"}, eps.map(e => episodeRow(e, d))) : h("p", {class: "small"}, t("btvNoEpisodes")));
+        body.append(sec);
+      }
+      void refresh();
     });
   }
   const progressFill = pct => { const i = h("i"); i.style.width = Math.max(0, Math.min(100, pct)) + "%"; return i; };
@@ -925,7 +992,8 @@
     const item = o.item, art = poster(item, "", o.wide);
     if (o.progress > 0) art.append(h("div", {class: "art-bar"}, progressFill(o.progress)));
     if (o.badge) art.append(h("div", {class: "bdg-abs"}, o.badge));
-    if (data.inBingr(item)) art.append(h("span", {class: "bingr-lbl"}, t("inBingr")));
+    if (item.btv) art.append(h("span", {class: "bingr-lbl"}, "BingrTV"));
+    else if (data.inBingr(item)) art.append(h("span", {class: "bingr-lbl"}, t("inBingr")));
     if (o.pills) art.append(o.pills);
     const open = () => openDetail(item);
     return h("div", {class: "card " + (o.wide ? "land" : "post"), "data-title": item.title},
@@ -962,9 +1030,10 @@
   // ---------- scherm: Vandaag (startpagina) ----------
   function continueCard(c) {
     const item = c.show, movie = Boolean(c.movie);
-    const pills = h("div", {class: "pills"}, c.runtime ? h("span", {class: "pill"}, rt(c.runtime)) : h("span"),
-      movie ? h("span", {class: "pill"}, t("minLeft", c.leftMin)) : c.leftEps ? h("span", {class: "pill"}, t("leftOver", c.leftEps, rt(c.leftMin))) : h("span"));
-    const en = movie ? {show: item, movie: true, season: 0, number: 0} : {show: item, season: c.season, number: c.number, title: c.title};
+    const left = movie ? h("span", {class: "pill"}, t("minLeft", c.leftMin)) : c.btv ? h("span", {class: "pill"}, c.minutes ? t("minLeft", c.minutes) : t("epsOf", c.completed, c.aired))
+      : c.leftEps ? h("span", {class: "pill"}, t("leftOver", c.leftEps, rt(c.leftMin))) : h("span");
+    const pills = h("div", {class: "pills"}, c.runtime ? h("span", {class: "pill"}, rt(c.runtime)) : h("span"), left);
+    const en = movie ? {show: item, movie: true, season: 0, number: 0} : {show: item, season: c.season, number: c.number, title: c.title, ...(c.btv ? {video: c.video} : {})};
     let el; const end = checkButton(en, on => el.classList.toggle("done", on));
     el = card({item, en, wide: true, pills, badge: badgePill(c.badge), progress: c.playback ? c.pct : 0, sub: movie ? [kindLabel(item), item.year || ""].filter(Boolean).join(" • ") : epText(c.season, c.number) + (c.title ? " - " + c.title : ""), end});
     if (data.isSeen(en)) el.classList.add("done");
@@ -972,9 +1041,9 @@
   }
   function startCard(c) {
     const item = c.show, movie = Boolean(c.movie);
-    const en = movie ? {show: item, movie: true, season: 0, number: 0} : {show: item, season: 1, number: 1};
+    const en = movie ? {show: item, movie: true, season: 0, number: 0} : c.btv ? {show: item, season: c.season, number: c.number, title: c.title, video: c.video} : {show: item, season: 1, number: 1};
     let el; const end = checkButton(en, on => el.classList.toggle("done", on));
-    el = card({item, en, badge: badgePill(c.badge), sub: movie ? (item.runtime ? rt(item.runtime) : String(item.year || "")) : epText(1, 1), end});
+    el = card({item, en, badge: badgePill(c.badge), sub: movie ? (item.runtime ? rt(item.runtime) : String(item.year || "")) : c.btv ? epText(c.season, c.number) : epText(1, 1), end});
     if (data.isSeen(en)) el.classList.add("done");
     return el;
   }
