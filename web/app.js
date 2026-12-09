@@ -423,6 +423,22 @@
     let entry = "", checking = false, failures = 0, until = 0, tick;
     const boxes = h("div", {class: "pin-boxes", role: "img"}), msg = h("p", {class: "pin-msg", role: "status"});
     const wrap = h("div", {class: "pin"});
+    // Geen zoom of verspringen tijdens het typen: viewport tijdelijk vast (maximum-scale=1), geen pinch/dubbeltik-zoom, pagina niet scrollbaar
+    const vp = document.querySelector('meta[name="viewport"]'), vpOld = vp?.getAttribute("content");
+    const noZoom = e => { if (e.cancelable) e.preventDefault(); };
+    const noPinch = e => { if (e.touches && e.touches.length > 1 && e.cancelable) e.preventDefault(); };
+    let closed = false;
+    const close = () => {
+      if (closed) return; closed = true; clearInterval(tick);
+      if (vp && vpOld != null) vp.setAttribute("content", vpOld);
+      document.documentElement.classList.remove("pin-open");
+      for (const ev of ["gesturestart", "gesturechange"]) document.removeEventListener(ev, noZoom);
+      view.removeEventListener("touchmove", noPinch); view.remove();
+    };
+    if (vp && vpOld != null) vp.setAttribute("content", vpOld.replace(/,?\s*(maximum-scale|user-scalable)=[^,]*/g, "") + ",maximum-scale=1,user-scalable=no");
+    document.documentElement.classList.add("pin-open");
+    for (const ev of ["gesturestart", "gesturechange"]) document.addEventListener(ev, noZoom);
+    view.addEventListener("touchmove", noPinch, {passive: false});
     const draw = () => {
       boxes.replaceChildren(...Array.from({length}, (_, i) => h("i", {class: i === entry.length ? "active" : ""}, i < entry.length ? "•" : "")));
       boxes.setAttribute("aria-label", t("enterPin") + ": " + entry.length + "/" + length);
@@ -437,7 +453,7 @@
       checking = true;
       const ok = lock.pinHash ? await (hasBridge() ? native("verifyPIN", {pin: entry, hash: lock.pinHash}) : L.verifyPin(entry, lock.pinHash)).catch(() => false) : entry === lock.pin;
       checking = false; entry = "";
-      if (ok) { view.remove(); await onOK(); return; }
+      if (ok) { close(); await onOK(); return; }
       failures++; if (failures >= 5) until = Date.now() + Math.min(3600, 30 * 2 ** (failures - 5)) * 1000;
       msg.textContent = failures >= 5 ? t("tooMany") : t("wrongPin");
       wrap.classList.remove("shake"); void wrap.offsetWidth; wrap.classList.add("shake");
@@ -447,10 +463,10 @@
     for (const k of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "⌫"]) {
       keys.append(k ? h("button", {type: "button", "aria-label": k === "⌫" ? t("deleteDigit") : k, onclick: () => press(k)}, k) : h("span"));
     }
-    wrap.append(profileAvatar(p), h("h2", null, p.name), h("p", {class: "facts"}, t("enterPin")), boxes, msg, keys, h("button", {type: "button", class: "chip", onclick: () => { clearInterval(tick); view.remove(); }}, t("cancel")));
+    wrap.append(profileAvatar(p), h("h2", null, p.name), h("p", {class: "facts"}, t("enterPin")), boxes, msg, keys, h("button", {type: "button", class: "chip", onclick: close}, t("cancel")));
     view.append(wrap); layer.append(view); draw();
-    view.addEventListener("keydown", e => { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("⌫"); else if (e.key === "Escape") view.remove(); });
-    view.tabIndex = -1; view.focus();
+    view.addEventListener("keydown", e => { if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === "Backspace") press("⌫"); else if (e.key === "Escape") close(); });
+    view.tabIndex = -1; view.focus({preventScroll: true});
   }
   async function openPicker() {
     if (!bingr.session) { showLoginGate(); return; }
@@ -944,6 +960,17 @@
       onclick: () => row.scrollBy({left: dir * row.clientWidth * 0.85, behavior: "smooth"})}, icon(dir < 0 ? "left" : "right", 20, 2.6));
     return h("div", {class: "rowwrap"}, arrow(-1), row, arrow(1));
   }
+  /** Vaste rij BingrTV (alle zichtbare series uit de openbare lijst). Verschijnt alleen als de lijst opgehaald kan worden en er minstens een serie is;
+   *  niet in kinderprofielen of zonder Bingr-profiel (data.btvOn) en niet bij Films; bij een fout stil weggelaten. `place(el)` zet de sectie in de pagina. */
+  function btvShelf(rev, place) {
+    if (S.media === "movie" || !data.btvOn()) return;
+    cached("btvall", 60000, () => data.btvAll()).then(items => {
+      if (rev !== S.rev || !items?.length) return;
+      const sec = shelf({id: "btv", title: t("btvRow"), subtitle: t("btvRowSub"), kind: "post"});
+      sec.setBody(hrow(items.slice(0, 40).map(i => card({item: i, sub: t("btvEpisodesN", i.eps), end: bookmarkBtn(i)})), "post"));
+      place(sec.el);
+    }).catch(() => { /* BingrTV niet beschikbaar: rij blijft weg */ });
+  }
   /** Laadt een sectie: eerst skeleton, dan de kaarten (of een foutmelding). */
   function load(sec, kind, promise, rev, render) {
     sec.setBody(skelCards(kind));
@@ -1105,6 +1132,7 @@
       load(sec, "post", cached("rec" + media, 300000, () => data.recommended(media)), rev, items => items.length ? hrow(items.map(i =>
         card({item: i, sub: [i.year || "", kindLabel(i)].filter(Boolean).join(" • "), end: bookmarkBtn(i)})), "post") : empty(t("nothingRecommended")));
     }
+    btvShelf(rev, el => { if (body.isConnected) body.append(el); });
     scrollToSub();
   }
 
@@ -1198,6 +1226,7 @@
         load(sec, "post", cached("sec" + seg + S.media, 300000, () => data.section(seg, S.media)), rev, items => items.length ? hrow(items.slice(0, 40).map(i => card({item: i, sub: discSub(i), end: bookmarkBtn(i)})), "post") : empty(t("noRowItems")));
       }
       out.append(demoBanner());
+      btvShelf(rev, el => { if (out.isConnected && !S.discQuery && !out.querySelector("#sec-btv")) out.querySelector(".note") ? out.querySelector(".note").before(el) : out.append(el); });
       scrollToSub();
     }
     function results() {

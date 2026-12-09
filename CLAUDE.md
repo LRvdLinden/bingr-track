@@ -7,4 +7,5 @@
   - Categorie: `LSApplicationCategoryType: public.app-category.entertainment`.
   Controleer dit bij elke build voordat de Xcode-zip wordt geleverd.
 - Xcode-zip: workflow *Xcode-project* met een eenmalige sleutel (base64 als invoer `pubkey`), zelf ontsleutelen en de zip aan Léon geven. Het Trakt-id (`TRACK_TRAKT_CLIENT_ID`, repo-variabele) komt via `Config.local.xcconfig` in de zip; controleer dat het erin staat.
+- Is voor een wijziging een nieuwe build nodig (schil of project.yml verandert), verhoog dan de versie/het buildnummer van BingrTrack; wijzigingen alleen in web/ gaan live via workflow Web zonder nieuwe build.
 - Commitberichten in het Nederlands.

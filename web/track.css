@@ -267,15 +267,19 @@ html[data-shell=android] .tabbar{inset-inline-start:0;inset-inline-end:0;transfo
 .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,120px));gap:24px;justify-content:center;max-width:560px}
 .pcell{display:grid;justify-items:center;gap:10px;background:none;border:0;color:#c8c8cc;font-size:15px;min-width:0}
 .pcell .pav{width:100%;max-width:100px;height:auto;aspect-ratio:1;font-size:40px}
+html.pin-open,html.pin-open body{overflow:hidden;overscroll-behavior:none}
+.picker:has(.pin){touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:contain;overflow:hidden}
+.pin,.pin *{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .pin{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:300px;width:100%}
 .pin .pav{width:80px;height:80px;font-size:34px}
 .pin-boxes{display:flex;gap:8px;justify-content:center}
 .pin-boxes i{width:44px;height:50px;border-radius:12px;border:1px solid #3a3a3f;background:#18181a;display:grid;place-items:center;font-style:normal;font-size:22px}
 .pin-boxes i.active{border-color:var(--accent2)}
 .pin-keys{display:grid;grid-template-columns:repeat(3,72px);gap:12px;justify-content:center}
-.pin-keys button{height:60px;border-radius:30px;border:0;background:#1c1c1f;font-size:24px;font-weight:600}
+.pin-keys button{height:60px;border-radius:30px;border:0;background:#1c1c1f;font-size:24px;font-weight:600;min-width:0}
+.pin .chip{font-size:16px}
 .pin-keys span{display:block}
-.pin-msg{min-height:20px;font-size:14px;color:var(--accent3)}
+.pin-msg{min-height:22px;font-size:16px;color:var(--accent3)}
 .pin.shake{animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(110px,calc(var(--safe-bottom) + 100px));z-index:80;max-width:min(92vw,420px);margin:0;padding:11px 16px;border-radius:16px;background:#2a2a2e;border:1px solid #3a3a3f;font-size:14px;box-shadow:0 10px 30px rgba(0,0,0,.5)}

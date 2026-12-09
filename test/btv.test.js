@@ -184,7 +184,7 @@ function makeData(profile, over = {}) {
   const engine = {linked: () => false, api: async () => { throw new Error("geen Trakt"); }, isWatched: () => false, isEpisodeWatched: () => false, isListed: () => false};
   const data = D.create({engine, clientID: () => "", bingr: () => idx.cur, kv: null,
     mylist: {ready: () => true, set: () => { throw new Error("TMDB-pad mag niet"); }},
-    btv: {enabled: () => over.enabled !== false, catalog: async () => cat, setList: (i, on) => writes.list.push([i.btv, on]), setSeen: (en, on) => writes.seen.push([en.video, on])}});
+    btv: {enabled: () => over.enabled !== false, catalog: over.catalog || (async () => cat), setList: (i, on) => writes.list.push([i.btv, on]), setSeen: (en, on) => writes.seen.push([en.video, on])}});
   return {data, idx, cat, writes};
 }
 
@@ -260,4 +260,13 @@ test("data: een BingrTV-sleutel waarvan de serie niet in de lijst staat wordt ni
   const {data, idx} = makeData(p);
   assert.deepEqual((await data.watchlist()).map(i => i.btv), [LOOSE, S1]);
   assert.equal(idx.cur.btvInList(gone), true);
+});
+
+test("data: btvAll toont alle zichtbare series ook zonder Mijn lijst (met aantal afleveringen); uit voor kinderprofiel en zonder lijst", async () => {
+  const {data} = makeData({});   // lege profielsectie: niets in Mijn lijst
+  const all = await data.btvAll();
+  assert.deepEqual(all.map(i => [i.btv, i.title, i.eps, i.kind]), [[S1, "Kerstreeks", 3, "show"], [LOOSE, "Losse film", 1, "show"]]);   // niet HIDDEN (alleen Live TV)
+  assert.equal(data.inWatchlist(all[0]), false); assert.equal(data.canMyList(all[0]), true);
+  assert.deepEqual(await makeData({}, {enabled: false}).data.btvAll(), []);
+  assert.deepEqual(await makeData({}, {catalog: async () => null}).data.btvAll(), []);
 });

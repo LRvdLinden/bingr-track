@@ -128,6 +128,11 @@
       return cat.series.map(s => ({s, st: btvStatus(s)})).filter(x => x.st.started && x.st.next).sort((a, b) => b.st.last - a.st.last).slice(0, 12).map(x => btvRow(x.s, x.st));
     }
     /** Series in Mijn lijst van het Bingr-profiel (nieuwste eerst), met een tijdelijke wijziging (listOverride) erover. */
+    /** Alle zichtbare BingrTV-series (ook zonder Mijn lijst), voor de rij BingrTV in Ontdekken en Vandaag. Niet beschikbaar of een fout: lege lijst. */
+    async function btvAll() {
+      const cat = await btvCat(); if (!cat) return [];
+      return cat.series.map(s => ({...L.btvShow(s), eps: s.episodes.length}));
+    }
     async function btvListItems() {
       const cat = await btvCat(); if (!cat) return [];
       const rows = new Map((bingr()?.btvList?.() || []).map(r => [r.id, r.at]));
@@ -575,7 +580,7 @@
       return out;
     }
 
-    return {btvOn, btvCat, btvStatus, setSeenOverride, releaseBtv, btvEpProgress, mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, inMyList, onTraktList, canMyList, listKey, setListOverride, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, topShows, seenSource, movieSeenSource, inBingr, calendar, discover,
+    return {btvOn, btvCat, btvAll, btvStatus, setSeenOverride, releaseBtv, btvEpProgress, mode, isSeen, toggleSeen, inWatchlist, toggleWatchlist, inMyList, onTraktList, canMyList, listKey, setListOverride, ratingOf, setRating, movieSeen, toggleMovieSeen, continueList, hiddenShows, topShows, seenSource, movieSeenSource, inBingr, calendar, discover,
       continueMovies, startList, calendarAll, recommended, section, likedLists, sharedLists, library, smartLists,
       watchlist, showProgress, history, ratings, stats, lists, listItems, createList, addToList, detail, ratingsFor, seasonsOf, episodesOf, clearProgress: () => progressCache.clear()};
   }
