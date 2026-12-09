@@ -5,6 +5,6 @@ window.TRACK_CONFIG = {
   supabaseUrl: "https://vjewsncmsxmhmhnoxwqx.supabase.co",
   supabaseKey: "sb_publishable_lpIup6Omq5kW2k3oICGZ4g_HPGac5A3",
   siteUrl: "https://track.bingr.online/",
-  version: "1.0.0",
-  build: "17"
+  version: "1.0.1",
+  build: "18"
 };

@@ -507,6 +507,7 @@ with sync_playwright() as p:
     back = [d for sec, d in PUTS if sec == "connections"]
     check(back and back[0]["trakt"]["refreshToken"] == "RT" and back[0]["trakt"]["accessToken"] == "AT" and back[0].get("opensubtitles"), "bingr: nieuw tokenpaar terug in het account, rest van connections blijft")
     check("via Bingr" in pg.locator('[data-trakt-value]').inner_text(), "bingr: gekoppeld via het account")
+    check(pg.locator('[data-rate]').count() == 1 and pg.locator('[data-rate]').get_attribute("href") == "https://apps.apple.com/nl/app/id6839515804?action=write-review", "instellingen: knop Beoordeel BingrTrack naar de App Store (iOS-schil)")
     check(not errs, "bingr: geen scriptfouten: " + "; ".join(errs[:3]))
     BTRAKT["mode"] = "none"; PUTS.clear()
     pg, errs = live_page(390, 844, "?shell=ios#ontdekken", seed=False)
