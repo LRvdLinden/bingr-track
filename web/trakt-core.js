@@ -110,7 +110,7 @@
       const r = deps.authCall ? await deps.authCall("code", {})
         : await deps.http(API_BASE + "/oauth/device/code", {client_id: creds.id}, {"trakt-api-version": "2", "trakt-api-key": creds.id}, "POST");
       if (r.status === 429) { holdFor(r); throw new Error("rate"); }
-      if (r.status !== 200 || !r.data?.device_code || !r.data?.user_code) { const e = new Error("start" + r.status); e.status = r.status; throw e; }
+      if (r.status !== 200 || !r.data?.device_code || !r.data?.user_code) { const e = new Error("start" + r.status + (r.err ? " " + r.err : "")); e.status = r.status; throw e; }
       return {deviceCode: r.data.device_code, userCode: r.data.user_code, verificationURL: r.data.verification_url || "https://trakt.tv/activate",
         expiresAt: now() + (Number(r.data.expires_in) || 600) * 1000, interval: Math.max(1, Number(r.data.interval) || 5) * 1000};
     }
