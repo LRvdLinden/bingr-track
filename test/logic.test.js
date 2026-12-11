@@ -201,7 +201,7 @@ test("Bingr-rood: exact #E50914 (licht #ff2a35 en #ff5a63), geen oude rood-tinte
 test("Eigen Trakt-login in Track: alleen de apparaatcode, geen browser-OAuth, geen intrekken, en geen deling van het tokenpaar met Bingr", () => {
   for (const f of ["app.js", "trakt-core.js", "logic.js", "data.js", "bingr.js"]) {
     const txt = fs.readFileSync(path.join(__dirname, "../web", f), "utf8");
-    assert.ok(!/oauth\/authorize|oauth\/revoke|code_verifier|pkce|bingrTrackOAuth|track\.oauth|startOAuth|completeOAuth/i.test(txt), "browser-OAuth of intrekken gevonden in " + f);
+    assert.ok(!/oauth\/authorize|oauth\/revoke|bingrTrackOAuth|track\.oauth|startOAuth|completeOAuth/i.test(txt), "browser-OAuth of intrekken gevonden in " + f);
   }
   const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8");
   assert.ok(!/loadSharedTokens|saveSharedTokens|syncShared\(/.test(app), "app.js deelt het Trakt-tokenpaar weer met Bingr");

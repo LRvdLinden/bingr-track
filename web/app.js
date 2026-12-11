@@ -175,7 +175,6 @@
   }
   const engine = TraktCore.createEngine({
     getClient: () => ({id: clientID(), secret: ""}),
-    authCall: (step, extra) => bingr.session ? bingr.traktAuth(step, extra, clientID()) : Promise.resolve({status: 0, data: null}),
     http,
     ownSessionsOnly: true,   // eigen Trakt-login per profiel: het tokenpaar wordt niet meer met Bingr gedeeld (een oud, overgenomen paar wordt weggegooid)
     store: {

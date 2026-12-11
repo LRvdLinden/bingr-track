@@ -417,6 +417,12 @@ with sync_playwright() as p:
         if r.method == "OPTIONS": return route.fulfill(status=204, headers=h)
         path = r.url.split("trakt.tv")[1].split("?")[0]; auth_host = "auth.trakt.tv" in r.url
         if r.method == "POST": posted.append((path, r.post_data))
+        if path.startswith("/oauth/device/code"):
+            return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"device_code": "DEVICECODE1", "user_code": "ABCD1234", "verification_url": "https://trakt.tv/activate", "expires_in": 600, "interval": 1}))
+        if path.startswith("/oauth/device/token"):
+            DEV["polls"] += 1
+            if DEV["polls"] < 2: return route.fulfill(status=400, headers=h, content_type="application/json", body="{}")
+            return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"access_token": "OWN", "refresh_token": "OWNREFRESH", "expires_in": 7200, "created_at": int(__import__("time").time())}))
         if path.startswith("/oauth/token"):
             if not auth_host: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")   # OAuth hoort op auth.trakt.tv
             return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"access_token": "AT", "refresh_token": "RT", "expires_in": 7200, "created_at": int(__import__("time").time())}))

@@ -361,9 +361,9 @@ test("zonder sessie: reden 'unlinked'", async () => {
 test("apparaatcode: code aanvragen, wachten, goedgekeurd geeft een eigen sessie", async () => {
   let polls = 0;
   const s = setup(({url, body}) => {
-    if (url.endsWith("/oauth/device/code")) { assert.equal(body.client_id, "cid"); return ok({device_code: "D1", user_code: "ABCD1234", verification_url: "https://trakt.tv/activate", expires_in: 600, interval: 5}); }
+    if (url.endsWith("/oauth/device/code")) { assert.equal(body.client_id, "cid"); assert.equal(body.code_challenge_method, "S256"); assert.match(body.code_challenge, /^[A-Za-z0-9_-]{43}$/); assert.ok(url.startsWith("https://auth.trakt.tv/")); return ok({device_code: "D1", user_code: "ABCD1234", verification_url: "https://trakt.tv/activate", expires_in: 600, interval: 5}); }
     if (url.endsWith("/oauth/device/token")) {
-      assert.deepEqual(body, {code: "D1", client_id: "cid", client_secret: "sec"});
+      assert.equal(body.code, "D1"); assert.equal(body.client_id, "cid"); assert.match(body.code_verifier, /^[A-Za-z0-9_-]{60,}$/);
       return ++polls < 2 ? {status: 400, data: null} : ok({access_token: "OWN", refresh_token: "OR", expires_in: 7200, created_at: Math.floor(1_000_000_000_000 / 1000)});
     }
     return ok([]);

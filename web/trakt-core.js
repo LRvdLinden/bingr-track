@@ -103,25 +103,56 @@
       await persistSession();
       emit();
     }
+    // Zoals in Bingr: apparaatcode met PKCE (nieuwe Trakt-apps hebben geen client secret), eerst auth.trakt.tv en alleen bij een netwerkfout of 5xx api.trakt.tv.
+    let linkVerifier = "";
+    const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    async function pkce() {
+      const raw = new Uint8Array(48); crypto.getRandomValues(raw);
+      const verifier = b64u(raw);
+      const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+      return {verifier, challenge: b64u(hash)};
+    }
+    async function oauthPost(path, body, id) {
+      let last = {status: 0, data: null, headers: {}};
+      for (const base of [AUTH_BASE, API_BASE]) {
+        try { last = await deps.http(base + path, body, {"trakt-api-version": "2", "trakt-api-key": id}, "POST"); } catch { last = {status: 0, data: null, headers: {}}; }
+        if (last.status && last.status < 500) return last;
+      }
+      return last;
+    }
     /** Apparaatcode van Trakt aanvragen: de gebruiker voert `userCode` in op `verificationURL`. Gooit bij een fout (geen client-id, netwerk, 429). */
     async function startDeviceLink() {
       const creds = deps.getClient();
       if (!creds?.id) throw new Error("noclient");
-      const r = deps.authCall ? await deps.authCall("code", {})
-        : await deps.http(API_BASE + "/oauth/device/code", {client_id: creds.id}, {"trakt-api-version": "2", "trakt-api-key": creds.id}, "POST");
+      let r;
+      if (deps.authCall) r = await deps.authCall("code", {});
+      else {
+        const k = await pkce(); linkVerifier = k.verifier;
+        r = await oauthPost("/oauth/device/code", {client_id: creds.id, code_challenge: k.challenge, code_challenge_method: "S256"}, creds.id);
+      }
       if (r.status === 429) { holdFor(r); throw new Error("rate"); }
-      if (r.status !== 200 || !r.data?.device_code || !r.data?.user_code) { const e = new Error("start" + r.status + (r.err ? " " + r.err : "")); e.status = r.status; throw e; }
+      if (r.status !== 200 || !r.data?.device_code || !r.data?.user_code) { const e = new Error("start" + r.status + (r.err ? " " + r.err : "") + (!r.err && r.data?.error ? " " + r.data.error : "")); e.status = r.status; throw e; }
       return {deviceCode: r.data.device_code, userCode: r.data.user_code, verificationURL: r.data.verification_url || "https://trakt.tv/activate",
         expiresAt: now() + (Number(r.data.expires_in) || 600) * 1000, interval: Math.max(1, Number(r.data.interval) || 5) * 1000};
+    }
+    /** Verversen met het eigen refresh-token; Trakt eist de geregistreerde redirect-URI, dus ook hier beide die Bingr kent. */
+    async function refreshDirect(used, creds) {
+      const uris = deps.redirectURI ? [deps.redirectURI] : ["https://github.com/LRvdLinden/iptv-ios-appletv", "urn:ietf:wg:oauth:2.0:oob"];
+      let r = {status: 0, data: null, headers: {}};
+      for (const uri of uris) {
+        r = await deps.http(AUTH_BASE + "/oauth/token", {refresh_token: used, client_id: creds.id, ...(creds.secret ? {client_secret: creds.secret} : {}), redirect_uri: uri, grant_type: "refresh_token"}, {}, "POST");
+        if (r.status === 200 || r.status === 429 || r.status >= 500 || r.status === 0) return r;
+      }
+      return r;
     }
     /** Eén controle of de gebruiker de code heeft goedgekeurd: "linked", "pending", "slow" (even langer wachten) of "failed" (verlopen, geweigerd, ongeldig). */
     async function pollDeviceLink(deviceCode) {
       const creds = deps.getClient();
-      if (!creds?.id || (!deps.authCall && !creds.secret)) return "failed";
+      if (!creds?.id || (!deps.authCall && !creds.secret && !linkVerifier)) return "failed";
       let r;
       try {
         r = deps.authCall ? await deps.authCall("poll", {code: deviceCode})
-          : await deps.http(API_BASE + "/oauth/device/token", {code: deviceCode, client_id: creds.id, client_secret: creds.secret}, {"trakt-api-version": "2", "trakt-api-key": creds.id}, "POST");
+          : await oauthPost("/oauth/device/token", {code: deviceCode, client_id: creds.id, ...(creds.secret ? {client_secret: creds.secret} : {}), ...(linkVerifier ? {code_verifier: linkVerifier} : {})}, creds.id);
       }
       catch { return "pending"; }
       if (r.status === 200 && r.data?.access_token) { await setSession(r.data, creds.id); return "linked"; }
@@ -182,8 +213,7 @@
           let response;
           try {
             response = deps.authCall ? await deps.authCall("refresh", {refresh_token: used})
-              : await deps.http(AUTH_BASE + "/oauth/token", {refresh_token: used, client_id: creds.id,
-                ...(creds.secret ? {client_secret: creds.secret} : {}), redirect_uri: deps.redirectURI || "urn:ietf:wg:oauth:2.0:oob", grant_type: "refresh_token"}, {}, "POST");
+              : await refreshDirect(used, creds);
           } catch { refreshFail = "network"; return false; }   // netwerk: sessie blijft, later opnieuw
           if (response.status === 200 && response.data?.access_token) {
             await setSessionQuiet(response.data, creds.id);
@@ -191,7 +221,6 @@
             return true;
           }
           refreshFail = String(response.status || "network");
-          if (!creds.secret && !deps.authCall) refreshFail += "-nosecret";
           if (response.status === 429) { holdFor(response); return false; }
           const rejected = response.data?.error === "invalid_grant" || (response.status === 401 && !response.data?.error);
           if (![400, 401].includes(response.status) || !rejected) { if (await adoptNewer() && session.expiresAt > now()) { refreshFail = ""; return true; } return false; }   // Bingr heeft misschien al een vers paar
