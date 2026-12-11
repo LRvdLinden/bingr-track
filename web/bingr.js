@@ -78,7 +78,7 @@
       try {
         const r = await device("trakt_oauth", {step, client_id: clientId, ...(extra || {})});
         return {status: Number(r?.status) || 0, data: r?.data ?? null, headers: r?.retryAfter ? {"retry-after": String(r.retryAfter)} : {}};
-      } catch (e) { return {status: e?.status === 403 ? 403 : 0, data: null, headers: {}}; }
+      } catch (e) { return {status: Number(e?.status) >= 400 ? Number(e.status) : 0, data: null, headers: {}}; }   // 401/403/503 van de server blijven zichtbaar (start503)
     }
     const toMs = v => { const n = Number(v); if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n; const d = Date.parse(v); return Number.isFinite(d) ? d : 0; };
     /** Het Trakt-tokenpaar uit het Bingr-account (`connections.trakt`). Null = in Bingr niet gekoppeld; een fout (netwerk, sessie) gooit. */
