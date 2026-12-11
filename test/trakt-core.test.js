@@ -401,3 +401,32 @@ test("ownSessionsOnly: een sessie zonder `own` (uit Bingr overgenomen) wordt bij
   const e2 = mk(true); await e2.load("u1");
   assert.equal(e2.linked(), true);
 });
+
+test("authCall (server met het geheim): code, controle en verversen gaan niet rechtstreeks naar Trakt", async () => {
+  const calls = [];
+  const files = new Map();
+  let t = 1_000_000_000_000;
+  const e = createEngine({now: () => t, timers: {setTimeout: () => 0, clearTimeout() {}}, sleep: async () => {}, getClient: () => ({id: "cid", secret: ""}),
+    authCall: async (step, extra) => {
+      calls.push([step, extra]);
+      if (step === "code") return {status: 200, data: {device_code: "DC", user_code: "UC123456", verification_url: "https://trakt.tv/activate", expires_in: 600, interval: 5}};
+      if (step === "poll") return {status: 200, data: {access_token: "A1", refresh_token: "R1", expires_in: 1800, created_at: Math.floor(t / 1000)}};
+      return {status: 200, data: {access_token: "A2", refresh_token: "R2", expires_in: 86400, created_at: Math.floor(t / 1000)}};
+    },
+    store: {read: async k => files.get(k) ?? null, write: async (k, v) => { files.set(k, v); }, clear: async k => { files.delete(k); }},
+    http: async url => { assert.ok(!/oauth/.test(url), "oauth rechtstreeks naar Trakt: " + url); return {status: 200, data: []}; }});
+  await e.load("u1");
+  const dl = await e.startDeviceLink();
+  assert.equal(await e.pollDeviceLink(dl.deviceCode), "linked");
+  assert.equal(await e.token(), "A2");   // minder dan een uur geldig: verversen via de server
+  assert.deepEqual(calls.map(c => c[0]), ["code", "poll", "refresh"]);
+  assert.deepEqual(calls[2][1], {refresh_token: "R1"});
+  assert.equal(JSON.parse(files.get("session")).refresh_token, "R2");
+});
+
+test("authCall: 403 (geen Lifetime) bij het aanvragen van de code geeft een fout met status 403", async () => {
+  const e = createEngine({now: () => 1e12, timers: {setTimeout: () => 0, clearTimeout() {}}, sleep: async () => {}, getClient: () => ({id: "cid", secret: ""}),
+    authCall: async () => ({status: 403, data: null}), store: {read: async () => null, write: async () => {}, clear: async () => {}}, http: async () => ({status: 200, data: []})});
+  await e.load("u1");
+  await assert.rejects(e.startDeviceLink(), err => err.status === 403);
+});

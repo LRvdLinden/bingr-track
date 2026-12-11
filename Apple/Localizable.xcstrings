@@ -1261,72 +1261,72 @@
         }
       }
     },
-    "Niet gekoppeld, koppel in Bingr": {
+    "Niet gekoppeld, tik om te koppelen": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not linked, link in Bingr"
+            "value": "Not linked, tap to link"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niet gekoppeld, koppel in Bingr"
+            "value": "Niet gekoppeld, tik om te koppelen"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht verbunden, in Bingr verbinden"
+            "value": "Nicht verbunden, zum Verbinden tippen"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non associé, associez dans Bingr"
+            "value": "Non associé, touchez pour associer"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No vinculado, vincula en Bingr"
+            "value": "No vinculado, toca para vincular"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Non collegato, collega in Bingr"
+            "value": "Non collegato, tocca per collegare"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Não associado, associe no Bingr"
+            "value": "Não associado, toque para associar"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bağlı değil, Bingr’de bağlayın"
+            "value": "Bağlı değil, bağlamak için dokunun"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Niepołączono, połącz w Bingr"
+            "value": "Niepołączono, dotknij, aby połączyć"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "غير مرتبط، اربط من Bingr"
+            "value": "غير مرتبط، اضغط للربط"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "未关联，请在 Bingr 中关联"
+            "value": "未关联，点按以关联"
           }
         }
       }
@@ -1471,72 +1471,72 @@
         }
       }
     },
-    "Via Bingr gekoppeld": {
+    "Gekoppeld (eigen login)": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Linked via Bingr"
+            "value": "Linked (own login)"
           }
         },
         "nl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Via Bingr gekoppeld"
+            "value": "Gekoppeld (eigen login)"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Über Bingr verbunden"
+            "value": "Verbunden (eigener Login)"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Associé via Bingr"
+            "value": "Associé (connexion propre)"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vinculado mediante Bingr"
+            "value": "Vinculado (inicio de sesión propio)"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collegato tramite Bingr"
+            "value": "Collegato (accesso proprio)"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Associado através do Bingr"
+            "value": "Associado (início de sessão próprio)"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bingr üzerinden bağlı"
+            "value": "Bağlı (kendi oturumu)"
           }
         },
         "pl": {
           "stringUnit": {
             "state": "translated",
-            "value": "Połączono przez Bingr"
+            "value": "Połączono (własne logowanie)"
           }
         },
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "مرتبط عبر Bingr"
+            "value": "مرتبط (تسجيل دخول خاص)"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "已通过 Bingr 关联"
+            "value": "已关联（独立登录）"
           }
         }
       }

@@ -87,4 +87,6 @@ De Android-app (`android/`, Kotlin, Jetpack Compose, Material 3) is een schil om
 
 ## BingrTV (build 229)
 
+Verder kijken en Geschiedenis komen ook uit het Bingr-profiel (`bingrIndex(...).watchLog()`: `w:e:`/`w:m:`-sleutels met `tmdb:`- of `imdb:`-vorm; de titel via de openbare Trakt-zoekopdracht, 30 dagen gecached; titelvormen zonder id vallen weg), dus ook zonder Trakt-koppeling; met Trakt komt wat daar al staat niet dubbel. Track koppelt zelf aan Trakt (apparaatcode via `device-auth` `trakt_oauth`, het secret staat alleen op de server). Tests: `test/bingrwatch.test.js`.
+
 BingrTV-series (eigen content van Bingr) staan in Track zonder Trakt-id of Trakt-koppeling. Ze komen uit het gewone Bingr-profiel (`myList` met `bingrtv|bingrtv:<uuid>`, `watched` met dezelfde sleutel en `progress["bingrtv:<video>"]`) en uit de openbare functie `bingrtv` (`{"action":"list","v":2}`, alleen de publishable key; `bingr.js` `btvCatalog`, kort gecached). Track toont ze in Kijklijst, Verder kijken, Geschiedenis, Bibliotheek en een detailpagina met seizoenen en afleveringen. "+ Kijklijst" en de gezien-markering per aflevering schrijven naar het profiel via dezelfde wachtrij als Mijn lijst (`setBtvList`, `setBtvWatched`). Niet voor kinderprofielen; een sleutel waarvan de serie niet in de lijst staat wordt niet getoond maar blijft staan. Tests: `test/btv.test.js`.

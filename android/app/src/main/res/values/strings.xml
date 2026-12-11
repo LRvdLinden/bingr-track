@@ -27,10 +27,10 @@
     <string name="status_connected">Connected</string>
     <string name="status_signed_out">Not signed in</string>
     <string name="trakt_checking">Checking…</string>
-    <string name="trakt_not_linked">Not linked, link in Bingr</string>
+    <string name="trakt_not_linked">Not linked, tap to link</string>
     <string name="trakt_unavailable">Unavailable</string>
     <string name="trakt_linked">Linked</string>
-    <string name="trakt_via_bingr">Linked via Bingr</string>
+    <string name="trakt_via_bingr">Linked (own login)</string>
     <string name="sync_never">Not yet</string>
     <string name="sync_just_now">Just now</string>
     <string name="sync_pending">Waiting: %d</string>

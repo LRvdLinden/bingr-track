@@ -49,6 +49,7 @@ class SettingsActions(
     val command: (String) -> Unit,
     val openUrl: (String) -> Unit,
     val onSignOut: () -> Unit,
+    val openTrakt: () -> Unit = {},
 )
 
 const val BINGR_URL = "https://bingr.online"
@@ -80,7 +81,7 @@ fun SettingsScreen(bottomInset: Dp, actions: SettingsActions) {
                 stringResource(if (ShellState.signedIn) R.string.status_connected else R.string.status_signed_out)
             ) { ShellState.accountOpen = true }
             SettingsDivider()
-            Row1(stringResource(R.string.row_trakt), traktValue())
+            Row1(stringResource(R.string.row_trakt), traktValue(), enabled = ShellState.signedIn) { actions.openTrakt() }
             SettingsDivider()
             Row1(stringResource(R.string.row_sync), syncText(), enabled = ShellState.signedIn) { actions.command("sync") }
         }

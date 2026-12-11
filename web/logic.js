@@ -296,6 +296,19 @@
       /** Voortgang van afleveringen die niet (meer) als gezien staan, nieuwste eerst. */
       btvProgress: () => [...btvProg.values()].filter(p => { const w = btvSeen.get(p.video); return !(w?.on && w.at >= p.updatedAt); }).sort((a, b) => b.updatedAt - a.updatedAt),
 
+      /** Wat in Bingr als gezien staat (films en afleveringen), nieuwste eerst; `form` is de schrijfwijze van de titel (tmdb:<id>, imdb:<tt>, t:<titel>|<jaar>). */
+      watchLog: () => {
+        const movies = [], episodes = [];
+        for (const [id, e] of watched) {
+          if (!e.on) continue;
+          let m = /^w:e:(.+)\|(\d+)-(\d+)$/.exec(id);
+          if (m) { episodes.push({form: m[1], season: Number(m[2]), number: Number(m[3]), at: e.at}); continue; }
+          m = /^w:m:(.+)$/.exec(id);
+          if (m) movies.push({form: m[1], at: e.at});
+        }
+        const byAt = (a, b) => b.at - a.at;
+        return {movies: movies.sort(byAt), episodes: episodes.sort(byAt)};
+      },
       movieWatched: item => newest(forms(item).map(f => "w:m:" + f)),
       showWatched: item => newest(forms(item).map(f => "w:s:" + f)),
       episodeWatched: (item, s, e) => newest(forms(item).map(f => "w:e:" + f + "|" + s + "-" + e)),

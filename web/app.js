@@ -153,22 +153,8 @@
   const makeBingr = () => TrackBingr.create({url: C.supabaseUrl, key: C.supabaseKey, http, store, onSession: sess => { if (faceID.enabled && hasBridge()) native("updateFaceID", {token: sess.refresh_token}).catch(() => {}); }});
   const faceID = {enabled: false, available: false};
   let bingr = makeBingr();
-  // het token komt van Bingr (client-ID en -geheim van Bingr, alleen Lifetime); zonder dat alleen het openbare client-ID uit config.js
-  const clientID = () => S.traktCfg?.id || C.traktClientId || "";
-  /** Trakt-koppeling van het Bingr-account mag alleen voor het hoofdprofiel (geen kinderprofiel, niet lokaal). */
-  /** Trakt-sleutels van Bingr (alleen Lifetime). Mislukt het ophalen (rate limit, uitval), dan één nieuwe poging en daarna de laatst
-   *  bekende sleutels uit dit geheugen: zonder geheim kan Trakt geen verlopen token verversen. */
-  let lastTraktCfg = null;
-  async function loadTraktCfg() {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const c = await bingr.traktConfig(false);
-        if (c?.id) { lastTraktCfg = c; return c; }
-      } catch { /* Bingr-gegevens niet bereikbaar */ }
-      if (attempt === 0) await new Promise(r => setTimeout(r, 1500));
-    }
-    return lastTraktCfg;
-  }
+  // Track heeft een eigen Trakt-app: alleen het openbare client-ID staat in config.js; het geheim staat op de server (device-auth, stap trakt_oauth)
+  const clientID = () => C.traktClientId || "";
   const sk = k => "track.v2." + S.scope + "." + k;
   // kluis van de schil: sleutel is gebruiker.profiel (sessie) of gebruiker.qprofiel (wachtrij)
   const vaultScope = k => { const [u, ...rest] = S.scope.split("."); return (u || "local") + "." + (k === "queue" ? "q" : "") + (rest.join("-") || "guest"); };
@@ -188,7 +174,8 @@
     };
   }
   const engine = TraktCore.createEngine({
-    getClient: () => ({id: clientID(), secret: S.traktCfg?.id ? S.traktCfg.secret || "" : ""}),
+    getClient: () => ({id: clientID(), secret: ""}),
+    authCall: (step, extra) => bingr.session ? bingr.traktAuth(step, extra, clientID()) : Promise.resolve({status: 0, data: null}),
     http,
     ownSessionsOnly: true,   // eigen Trakt-login per profiel: het tokenpaar wordt niet meer met Bingr gedeeld (een oud, overgenomen paar wordt weggegooid)
     store: {
@@ -346,9 +333,6 @@
     await engine.load(S.scope);
     store.set("track.bingr.profile", p ? p.id : "");
     if (p && !p.local) { S.gated = false; delete document.documentElement.dataset.gate; layer.querySelectorAll(".gate").forEach(n => n.remove()); }
-    if (p && bingr.session && !p.kids) {
-      S.traktCfg = await loadTraktCfg();   // client-id en -geheim van Bingr (nodig om met een code te koppelen en te verversen)
-    }
     if (engine.linked()) { engine.start(); }
     void loadBingr(p).then(() => syncMyList());
     S.switching = false;
@@ -523,7 +507,7 @@
     try { Object.keys(localStorage).filter(k => /^track\.(v2|bingr|oauth|pin)\b/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* geen opslag */ }
     try { Object.keys(sessionStorage).filter(k => k.startsWith("track.pin.")).forEach(k => sessionStorage.removeItem(k)); } catch { /* geen sessie-opslag */ }
     mem.clear(); invalidate(); posterCache.clear(); photoCache.clear();
-    lastTraktCfg = null; Object.assign(S, {profile: null, profiles: null, scope: "local", traktCfg: null, viaBingr: false, listOpen: null, routed: false, discQuery: ""});
+    Object.assign(S, {profile: null, profiles: null, scope: "local", traktCfg: null, viaBingr: false, listOpen: null, routed: false, discQuery: ""});
     await engine.load("");
   }
   async function doLogout() {
@@ -587,7 +571,7 @@
         case "switchProfile": { const p = (S.profiles || []).find(x => x.id === c.id); if (p) await chooseProfile(p); break; }
         case "chooseProfile": if (!S.gated) await openPicker(); break;
         case "logout": await doLogout(); break;
-        case "traktLink": openTrakt(); break;   // geen eigen koppelflow meer: toont hoe je Trakt in Bingr koppelt
+        case "traktLink": openTrakt(); break;   // opent het Trakt-scherm (koppelen met een eigen code)
         case "sync": if (engine.linked()) { await engine.flush(); await engine.pull(true); invalidate(); renderTab(); } reportState(); break;
         case "faceID":
           if (!faceID.available) break;
@@ -673,7 +657,7 @@
       box.append(area);
       let stopped = false;
       box.addEventListener("sheetclose", () => { stopped = true; });
-      const canLink = () => Boolean(S.traktCfg?.id && S.traktCfg?.secret && S.profile && !S.profile.local && !S.profile.kids);
+      const canLink = () => Boolean(clientID() && bingr.session && S.profile && !S.profile.local && !S.profile.kids);
       const linkButton = () => h("button", {type: "button", class: "btn", onclick: () => { void link(); }}, t("traktLink"));
       function draw(message) {
         const st = engine.status();
@@ -696,7 +680,7 @@
       async function link() {
         area.replaceChildren(h("p", {class: "small", role: "status"}, t("loading")));
         let dl;
-        try { dl = await engine.startDeviceLink(); } catch { if (!stopped) draw(t("traktLinkFail")); return; }
+        try { dl = await engine.startDeviceLink(); } catch (e) { if (!stopped) draw(e?.status === 403 ? t("traktNotLinkedText") : t("traktLinkFail") + (e?.message ? " (" + e.message + ")" : "")); return; }
         if (stopped) return;
         area.replaceChildren(h("p", null, t("traktLinkStep")), h("p", {class: "usercode"}, dl.userCode), ext(dl.verificationURL, {class: "btn"}, t("traktOpenActivate")),
           h("p", {class: "small", role: "status"}, t("traktWaiting")));
@@ -967,7 +951,7 @@
   function demoBanner() {
     if (data.mode() === "live") return null;
     const demo = data.mode() === "demo";   // voorbeeldgegevens bestaan alleen in tests
-    return h("div", {class: "note demo"}, h("strong", null, t(demo ? "demoTitle" : "unlinkedTitle")), h("span", null, t(demo ? "demoText" : "unlinkedText")), h("button", {type: "button", class: "btn sm", onclick: openTrakt}, t("openBingr")));
+    return h("div", {class: "note demo"}, h("strong", null, t(demo ? "demoTitle" : "unlinkedTitle")), h("span", null, t(demo ? "demoText" : "unlinkedText")), h("button", {type: "button", class: "btn sm", onclick: openTrakt}, t("traktLink")));
   }
 
 

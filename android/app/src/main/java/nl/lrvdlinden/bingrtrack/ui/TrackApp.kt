@@ -109,6 +109,7 @@ fun TrackApp(host: WebHost, resumed: Boolean, env: TrackEnv) {
         command = { host.command(it) },
         openUrl = env.openUrl,
         onSignOut = { confirmSignOut = true },
+        openTrakt = { ShellState.selectWebTab(Tabs.TODAY); host.showTab(Tabs.TODAY); host.command("traktLink") },
     )
 
     Box(Modifier.fillMaxSize().background(TrackColors.Background)) {

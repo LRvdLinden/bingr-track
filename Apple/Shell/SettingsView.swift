@@ -99,13 +99,21 @@ struct SettingsView: View {
 
     // MARK: Trakt
 
-    /// Alleen de status: koppelen en ontkoppelen van Trakt gebeurt in Bingr, niet in Track.
+    /// Tik: gaat naar Vandaag en opent daar het Trakt-scherm (koppelen met een eigen code, of ontkoppelen).
     private var traktRow: some View {
-        HStack {
-            Text("Trakt").foregroundStyle(.white)
-            Spacer()
-            Text(traktValue).foregroundStyle(muted).multilineTextAlignment(.trailing)
+        Button {
+            shell.select(.vandaag)
+            shell.userSelected(.vandaag)
+            shell.command("traktLink")
+        } label: {
+            HStack {
+                Text("Trakt").foregroundStyle(.white)
+                Spacer()
+                Text(traktValue).foregroundStyle(muted).multilineTextAlignment(.trailing)
+            }
         }
+        .buttonStyle(.plain)
+        .disabled(!state.signedIn)
         .accessibilityElement(children: .combine)
     }
 
@@ -113,8 +121,8 @@ struct SettingsView: View {
         switch state.traktStatus {
         case .loading: return "Controleren…"
         case .linked: return "Gekoppeld"
-        case .bingr: return "Via Bingr gekoppeld"
-        case .unlinked, .relink: return "Niet gekoppeld, koppel in Bingr"
+        case .bingr: return "Gekoppeld (eigen login)"
+        case .unlinked, .relink: return "Niet gekoppeld, tik om te koppelen"
         case .unavailable: return "Niet beschikbaar"
         }
     }

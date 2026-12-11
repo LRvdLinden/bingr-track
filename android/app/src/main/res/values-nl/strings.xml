@@ -26,10 +26,10 @@
     <string name="status_connected">Verbonden</string>
     <string name="status_signed_out">Niet ingelogd</string>
     <string name="trakt_checking">Controleren…</string>
-    <string name="trakt_not_linked">Niet gekoppeld, koppel in Bingr</string>
+    <string name="trakt_not_linked">Niet gekoppeld, tik om te koppelen</string>
     <string name="trakt_unavailable">Niet beschikbaar</string>
     <string name="trakt_linked">Gekoppeld</string>
-    <string name="trakt_via_bingr">Via Bingr gekoppeld</string>
+    <string name="trakt_via_bingr">Gekoppeld (eigen login)</string>
     <string name="sync_never">Nog niet</string>
     <string name="sync_just_now">Zojuist</string>
     <string name="sync_pending">Wachten: %d</string>

@@ -260,10 +260,70 @@
         return null;
       } catch { return {n: next, skipped: 0}; }
     }
+    // ---- Verder kijken en Geschiedenis uit het Bingr-profiel (werkt ook zonder Trakt-koppeling) ----
+    /** Titel bij een schrijfwijze uit het Bingr-profiel (tmdb:<id> of imdb:<tt>) via Trakt (openbaar, 30 dagen gecached); andere vormen en fouten: null. */
+    async function resolveForm(form, kind) {
+      const m = /^(tmdb|imdb):(\d+|tt\d+)$/.exec(form); if (!m || !clientID()) return null;
+      const key = "bf:" + kind + ":" + form, hit = deps.kv?.get(key);
+      if (hit && Date.now() - hit.at < 30 * 86400000) return hit.v;
+      try {
+        const found = unwrap(await pub("/search/" + m[1] + "/" + m[2] + "?type=" + kind + "&extended=full"), kind)[0];
+        if (found?.ids?.trakt) { deps.kv?.set(key, {at: Date.now(), v: found}); return found; }
+      } catch { /* Trakt niet bereikbaar */ }
+      return null;
+    }
+    const bingrWatchable = () => (mode() === "live" || mode() === "public") && Boolean(bingr()?.watchLog);
+    /** Series die je in Bingr bent begonnen, met de eerste uitgezonden aflevering erna die nergens gezien is. `skip` = Trakt-id's die al in de lijst staan. */
+    async function bingrContinue(skip = new Set()) {
+      if (!bingrWatchable()) return [];
+      const b = bingr(), groups = new Map();
+      for (const e of b.watchLog().episodes) {
+        const g = groups.get(e.form) || {form: e.form, last: 0, season: 0, number: 0, seen: new Set()};
+        g.last = Math.max(g.last, e.at); g.seen.add(e.season + "-" + e.number);
+        if (e.season > g.season || (e.season === g.season && e.number > g.number)) { g.season = e.season; g.number = e.number; }
+        groups.set(e.form, g);
+      }
+      const top = [...groups.values()].filter(g => g.season > 0).sort((x, y) => y.last - x.last).slice(0, 12);
+      const hidden = mode() === "live" ? await hiddenShows().catch(() => new Set()) : new Set(), done = new Set(skip);
+      const rows = await Promise.all(top.map(async g => {
+        try {
+          const show = await resolveForm(g.form, "show"); if (!show || done.has(show.ids.trakt) || hidden.has(show.ids.trakt)) return null;
+          const seasons = await seasonsOf(show); if (!seasons.length) return null;
+          const seen = (s, n) => b.episodeWatched(show, s, n) || (mode() === "live" && engine.isEpisodeWatched(show.ids, s, n));
+          let next = null;
+          for (const sn of seasons.filter(x => x.number >= g.season).sort((x, y) => x.number - y.number).slice(0, 3)) {
+            for (const e of (await episodesOf(show, sn.number)).sort((x, y) => x.number - y.number)) {
+              if (sn.number === g.season && e.number <= g.number) continue;
+              if (seen(sn.number, e.number)) continue;
+              if (!e.firstAired || Date.parse(e.firstAired) > Date.now()) return null;   // wat nog uitkomt telt niet
+              next = {...e, season: sn.number, seasonAired: sn.episodes}; break;
+            }
+            if (next) break;
+          }
+          if (!next) return null;
+          done.add(show.ids.trakt);
+          const aired = seasons.reduce((n, x) => n + x.episodes, 0), completed = Math.min(g.seen.size, aired), runtime = next.runtime || show.runtime || 0;
+          const leftEps = Math.max(1, aired - completed);
+          return {show, season: next.season, number: next.number, title: next.title, epIds: {}, completed, aired, runtime, pct: L.pct(completed, aired), playback: false, minutes: 0,
+            leftEps, leftMin: leftEps * runtime, badge: L.episodeBadge({firstAired: next.firstAired, number: next.number, seasonAired: next.seasonAired, ended: /ended|canceled/.test(show.status || "")}), lastAt: isoOf(g.last)};
+        } catch { return null; }
+      }));
+      return rows.filter(Boolean);
+    }
+    /** Gezien in Bingr (nieuwste eerst) als geschiedenisregels; films en afleveringen waarvan de titel te vinden is. */
+    async function bingrHistory(limit) {
+      if (!bingrWatchable()) return [];
+      const log = bingr().watchLog();
+      const events = [...log.episodes.map(e => ({...e, kind: "show"})), ...log.movies.map(e => ({...e, kind: "movie", season: 0, number: 0}))].sort((x, y) => y.at - x.at).slice(0, Math.min(limit, 60));
+      const items = new Map();
+      await Promise.all([...new Set(events.map(e => e.kind + "|" + e.form))].map(async k => { const i = k.indexOf("|"); items.set(k, await resolveForm(k.slice(i + 1), k.slice(0, i))); }));
+      return events.map(e => { const item = items.get(e.kind + "|" + e.form); return item && e.at > 0 ? {item, season: e.season, number: e.number, title: "", watchedAt: isoOf(e.at)} : null; }).filter(Boolean);
+    }
     /** Series die je aan het kijken bent, met de volgende aflevering, resterende afleveringen/tijd en een badge. */
     async function continueList() {
       const [a, b] = await Promise.all([traktContinue(), btvContinue().catch(() => [])]);
-      return [...a, ...b].sort((x, y) => Date.parse(y.lastAt || 0) - Date.parse(x.lastAt || 0));
+      const c = await bingrContinue(new Set(a.map(r => r.show?.ids?.trakt).filter(Boolean))).catch(() => []);
+      return [...a, ...c, ...b].sort((x, y) => Date.parse(y.lastAt || 0) - Date.parse(x.lastAt || 0));
     }
     async function traktContinue() {
       if (mode() !== "live") return mode() === "demo" ? demoContinue() : [];
@@ -432,8 +492,13 @@
       return progressCache.get(k);
     }
     async function history(limit = 40) {
-      const [a, b] = await Promise.all([traktHistory(limit), btvHistory().catch(() => [])]);
-      return b.length ? [...a, ...b].sort((x, y) => Date.parse(y.watchedAt) - Date.parse(x.watchedAt)).slice(0, limit) : a;
+      const [a, b, c] = await Promise.all([traktHistory(limit), btvHistory().catch(() => []), bingrHistory(limit).catch(() => [])]);
+      // een aflevering of film die in Bingr én Trakt staat (binnen 3 dagen) telt één keer
+      const key = x => (x.item?.ids?.trakt || 0) + ":" + x.season + "-" + x.number;
+      const known = new Map();
+      for (const x of a) { const k = key(x); known.set(k, [...(known.get(k) || []), Date.parse(x.watchedAt)]); }
+      const extra = c.filter(x => !(known.get(key(x)) || []).some(t => Math.abs(t - Date.parse(x.watchedAt)) < 3 * 86400000));
+      return b.length || extra.length ? [...a, ...extra, ...b].sort((x, y) => Date.parse(y.watchedAt) - Date.parse(x.watchedAt)).slice(0, limit) : a;
     }
     async function traktHistory(limit) {
       if (mode() === "demo") {

@@ -72,6 +72,14 @@
       return {id: typeof c.traktClientID === "string" ? c.traktClientID.trim() : "", secret: typeof c.traktClientSecret === "string" ? c.traktClientSecret.trim() : "",
         existing: t && typeof t.accessToken === "string" && t.accessToken ? {accessToken: t.accessToken, expiresAt: t.expiresAt, username: t.username} : null};
     }
+    /** Eigen Trakt-login van Track: de server (device-auth, stap trakt_oauth) doet de apparaatcode, de controle en het verversen met het geheim
+     *  van de Trakt-app van Track. Antwoord: {status, data, headers} zoals van Trakt; status 0 = geen verbinding of geen sessie, 403 = geen Lifetime. */
+    async function traktAuth(step, extra, clientId) {
+      try {
+        const r = await device("trakt_oauth", {step, client_id: clientId, ...(extra || {})});
+        return {status: Number(r?.status) || 0, data: r?.data ?? null, headers: r?.retryAfter ? {"retry-after": String(r.retryAfter)} : {}};
+      } catch (e) { return {status: e?.status === 403 ? 403 : 0, data: null, headers: {}}; }
+    }
     const toMs = v => { const n = Number(v); if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n; const d = Date.parse(v); return Number.isFinite(d) ? d : 0; };
     /** Het Trakt-tokenpaar uit het Bingr-account (`connections.trakt`). Null = in Bingr niet gekoppeld; een fout (netwerk, sessie) gooit. */
     async function traktTokens() {
@@ -211,7 +219,7 @@
       })().finally(() => { btvBusy = null; });
       return btvBusy;
     }
-    return {ok, login, restore, libraryState, setMyList, setBtvList, setBtvWatched, btvCatalog, flushMyList, pendingMyList, pendingBtv, logout, profiles, profileLock, traktConfig, traktTokens, saveTraktTokens, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
+    return {ok, traktAuth, login, restore, libraryState, setMyList, setBtvList, setBtvWatched, btvCatalog, flushMyList, pendingMyList, pendingBtv, logout, profiles, profileLock, traktConfig, traktTokens, saveTraktTokens, titleMeta, device, get session() { return session; }, get userID() { return session?.user?.id || null; }};
   }
   const api = {create};
   if (typeof module !== "undefined" && module.exports) module.exports = api; else root.TrackBingr = api;
