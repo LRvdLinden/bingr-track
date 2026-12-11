@@ -4,11 +4,11 @@
  * Geen DOM, geen netwerk of opslag van zichzelf: alles komt binnen via `deps`, zodat het in Node te testen is.
  *
  * Regels (uit het Bingr-onderzoek naar Trakt):
- * - Track koppelt Trakt NIET zelf: de koppeling staat in het Bingr-account (Mijn Bingr, Trakt) en wordt gedeeld (`deps.loadSharedTokens`,
- *   `deps.saveSharedTokens`). Het verversen (https://auth.trakt.tv/oauth/token) mag wel, want Bingr en Track gebruiken hetzelfde tokenpaar.
- * - Verversen: eerst kijken of het Bingr-account al een nieuwer token heeft; na een geslaagde verversing het nieuwe tokenpaar direct
- *   terugzetten in het Bingr-account (opnieuw proberen als dat mislukt); bij `invalid_grant` het account opnieuw lezen en een nieuwer
- *   token overnemen, anders "Koppel Trakt opnieuw in Bingr". Nooit een token intrekken (het is van Bingr ook).
+ * - Track koppelt Trakt zelf, met een eigen login per profiel (apparaatcode: `startDeviceLink` / `pollDeviceLink`). Het tokenpaar wordt NIET
+ *   meer met Bingr gedeeld (een gedeeld refresh-token ging stuk zodra Bingr of Track ververste). `deps.loadSharedTokens` / `saveSharedTokens`
+ *   bestaan alleen nog voor oude tests; de app geeft ze niet mee. Sessies zonder `own` (ooit uit Bingr overgenomen) worden bij `deps.ownSessionsOnly`
+ *   weggegooid, zodat Track opnieuw met een eigen login koppelt.
+ * - Verversen (https://auth.trakt.tv/oauth/token): het eigen refresh-token; bij `invalid_grant` "Koppel Trakt opnieuw". De sessie wordt nooit gewist door een mislukte verversing.
  * - Al het andere gaat via https://api.trakt.tv.
  * - Een token wordt pas ververst als het minder dan ~1 uur geldig is, of na een 401; altijd één verversing tegelijk.
  * - Refresh-tokens werken één keer: bij elke verversing worden BEIDE tokens vervangen en bewaard vóór ze gebruikt worden.
@@ -69,7 +69,10 @@
       try {
         const raw = await store().read(sKey());
         const value = raw && JSON.parse(raw);
-        if (value && value.access_token) session = value;
+        if (value && value.access_token) {
+          if (deps.ownSessionsOnly && !value.own) { try { await store().clear(sKey()); } catch {} }   // oud tokenpaar uit Bingr: opnieuw koppelen met een eigen login
+          else session = value;
+        }
       } catch {}
       try {
         const raw = await store().read(qKey());
@@ -94,12 +97,34 @@
       const lifetime = Number(result.expires_in) > 0 ? Number(result.expires_in) * 1000 : 24 * HOUR;
       const created = Number(result.created_at) > 0 ? Number(result.created_at) * 1000 : now();
       session = {access_token: result.access_token, refresh_token: result.refresh_token || "",
-        expiresAt: created + lifetime, clientID: clientID || session?.clientID || ""};
+        expiresAt: created + lifetime, clientID: clientID || session?.clientID || "", own: true};
       needsRelink = false; lastError = "";
       await persistSession();
       emit();
     }
-    /** Alleen lokaal: het token is ook van Bingr, dus nooit bij Trakt intrekken. */
+    /** Apparaatcode van Trakt aanvragen: de gebruiker voert `userCode` in op `verificationURL`. Gooit bij een fout (geen client-id, netwerk, 429). */
+    async function startDeviceLink() {
+      const creds = deps.getClient();
+      if (!creds?.id) throw new Error("noclient");
+      const r = await deps.http(API_BASE + "/oauth/device/code", {client_id: creds.id}, {"trakt-api-version": "2", "trakt-api-key": creds.id}, "POST");
+      if (r.status === 429) { holdFor(r); throw new Error("rate"); }
+      if (r.status !== 200 || !r.data?.device_code || !r.data?.user_code) throw new Error("start" + r.status);
+      return {deviceCode: r.data.device_code, userCode: r.data.user_code, verificationURL: r.data.verification_url || "https://trakt.tv/activate",
+        expiresAt: now() + (Number(r.data.expires_in) || 600) * 1000, interval: Math.max(1, Number(r.data.interval) || 5) * 1000};
+    }
+    /** Eén controle of de gebruiker de code heeft goedgekeurd: "linked", "pending", "slow" (even langer wachten) of "failed" (verlopen, geweigerd, ongeldig). */
+    async function pollDeviceLink(deviceCode) {
+      const creds = deps.getClient();
+      if (!creds?.id || !creds.secret) return "failed";
+      let r;
+      try { r = await deps.http(API_BASE + "/oauth/device/token", {code: deviceCode, client_id: creds.id, client_secret: creds.secret}, {"trakt-api-version": "2", "trakt-api-key": creds.id}, "POST"); }
+      catch { return "pending"; }
+      if (r.status === 200 && r.data?.access_token) { await setSession(r.data, creds.id); return "linked"; }
+      if (r.status === 400 || r.status === 0) return "pending";
+      if (r.status === 429) return "slow";
+      return "failed";   // 404 ongeldig, 409 al gebruikt, 410 verlopen, 418 geweigerd
+    }
+    /** Alleen lokaal: de sessie en de wachtrij op dit apparaat verwijderen. */
     async function unlink() {
       session = null; needsRelink = false; queue = [];
       if (scope) { try { await store().clear(sKey()); await store().clear(qKey()); } catch {} }
@@ -177,7 +202,7 @@
       const created = Number(result.created_at) > 0 ? Number(result.created_at) * 1000 : now();
       // refresh-tokens werken één keer: beide tokens vervangen (ontbreekt de nieuwe refresh-token, dan is er geen oude meer om te gebruiken)
       session = {access_token: result.access_token, refresh_token: result.refresh_token || "",
-        expiresAt: created + lifetime, clientID};
+        expiresAt: created + lifetime, clientID, ...(session?.own ? {own: true} : {})};
       needsRelink = false;
       await persistSession();
       emit();
@@ -444,7 +469,7 @@
     }
     function stop() { if (interval) timers.clearTimeout(interval); if (flushTimer) timers.clearTimeout(flushTimer); interval = flushTimer = null; }
 
-    return {load, setSession, syncShared, unlink, linked, token, api, enqueue, flush, pull, tick, start, stop, status, on,
+    return {load, setSession, startDeviceLink, pollDeviceLink, syncShared, unlink, linked, token, api, enqueue, flush, pull, tick, start, stop, status, on,
       markWatched, setWatchlist, setRating, addToList, isWatched, isEpisodeWatched, isListed, ratingOf,
       get needsRelink() { return needsRelink; }, get queue() { return queue.slice(); }};
   }

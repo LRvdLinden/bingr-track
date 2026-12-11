@@ -38,7 +38,7 @@ Berichten: `{type:"tab", id}`, `{type:"profileMenu"}` (alleen buiten de schil-kn
 
 - `profile`: het actieve profiel of `null` zolang de web inlogt, "Wie kijkt er?" of de pincode toont (dan verbergt de schil tabbalk en knop).
   Elk profiel: `{id, name, emoji, color (0-9), image ('avatars/kidNN.png'), photo ('data:image/jpeg;base64,…'), kids, locked}`.
-- `trakt`: `{status: 'loading'|'unlinked'|'relink'|'bingr', username, canLink}`. Vanaf build 12 koppelt Track Trakt niet meer zelf: `canLink` is altijd false en de status is `bingr` (gekoppeld via het Bingr-account), `relink` (opnieuw koppelen in Bingr) of `unlinked`.
+- `trakt`: `{status: 'loading'|'unlinked'|'relink'|'bingr', username, canLink}`. Vanaf build 19 (1.0.2) koppelt Track Trakt weer zelf, in de webapp met een eigen login (apparaatcode), los van Bingr. Build 12–18 deelde het tokenpaar met Bingr: `canLink` is altijd false en de status is `bingr` (gekoppeld via het Bingr-account), `relink` (opnieuw koppelen in Bingr) of `unlinked`.
 - `sync`: `{lastSync (ms), pending, error}`; `faceID: {enabled}` alleen als de schil Face ID heeft.
 - Verstuurd bij het opstarten, na elke wijziging (profiel, Trakt, synchronisatie, inlogscherm open/dicht) en als antwoord op `shellCommand({cmd:"state"})`.
 
@@ -56,7 +56,7 @@ De statische bestanden op track.bingr.online blijven publiek bereikbaar (geen se
 
 ## Build 17: robuuster Trakt-vernieuwen
 
-- Mislukt het vernieuwen van de Trakt-sessie, dan neemt Track eerst een nieuwer tokenpaar uit het Bingr-account over (`adoptNewer`) en toont anders
+- Mislukt het vernieuwen van de Trakt-sessie, dan toont Track (sinds build 19 zonder tokenpaar van Bingr over te nemen)
   "Je Trakt-sessie kon niet worden vernieuwd. Open Bingr en probeer het opnieuw." in plaats van "Laden mislukt. Controleer je verbinding."
   Onder de melding staat een korte foutcode (bijvoorbeeld `401 · refresh · 401-nosecret`) om de oorzaak te herkennen.
 - Bij het openen van een profiel haalt Track de Trakt-sleutels van Bingr twee keer op en onthoudt de laatst bekende in het geheugen (gewist bij uitloggen).

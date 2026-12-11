@@ -357,3 +357,47 @@ test("zonder sessie: reden 'unlinked'", async () => {
   const r = await s.engine.api("/sync/watched/shows");
   assert.equal(r.reason, "unlinked");
 });
+
+test("apparaatcode: code aanvragen, wachten, goedgekeurd geeft een eigen sessie", async () => {
+  let polls = 0;
+  const s = setup(({url, body}) => {
+    if (url.endsWith("/oauth/device/code")) { assert.equal(body.client_id, "cid"); return ok({device_code: "D1", user_code: "ABCD1234", verification_url: "https://trakt.tv/activate", expires_in: 600, interval: 5}); }
+    if (url.endsWith("/oauth/device/token")) {
+      assert.deepEqual(body, {code: "D1", client_id: "cid", client_secret: "sec"});
+      return ++polls < 2 ? {status: 400, data: null} : ok({access_token: "OWN", refresh_token: "OR", expires_in: 7200, created_at: Math.floor(1_000_000_000_000 / 1000)});
+    }
+    return ok([]);
+  });
+  await s.engine.load("u1");
+  const dl = await s.engine.startDeviceLink();
+  assert.equal(dl.userCode, "ABCD1234"); assert.equal(dl.interval, 5000); assert.equal(dl.verificationURL, "https://trakt.tv/activate");
+  assert.equal(await s.engine.pollDeviceLink(dl.deviceCode), "pending");
+  assert.equal(s.engine.linked(), false);
+  assert.equal(await s.engine.pollDeviceLink(dl.deviceCode), "linked");
+  assert.equal(s.engine.linked(), true);
+  assert.equal(JSON.parse(s.files.get("session")).own, true);
+});
+
+test("apparaatcode: verlopen, geweigerd of ongeldig = failed; 429 = slow; zonder geheim geen koppeling", async () => {
+  for (const [status, want] of [[410, "failed"], [418, "failed"], [404, "failed"], [409, "failed"], [429, "slow"]]) {
+    const s = setup(() => ({status, data: null, headers: {"retry-after": "1"}}));
+    await s.engine.load("u1");
+    assert.equal(await s.engine.pollDeviceLink("D"), want, String(status));
+    assert.equal(s.engine.linked(), false);
+  }
+});
+
+test("ownSessionsOnly: een sessie zonder `own` (uit Bingr overgenomen) wordt bij het laden weggegooid, de wachtrij blijft", async () => {
+  const files = new Map([["session", JSON.stringify({access_token: "OLD", refresh_token: "R", expiresAt: 9e15, clientID: "cid"})],
+    ["queue", JSON.stringify([{path: "/sync/history", at: 1_000_000_000_000, key: "k"}])]]);
+  const mk = own => createEngine({now: () => 1_000_000_000_000, timers: {setTimeout: () => 0, clearTimeout() {}}, sleep: async () => {}, getClient: () => ({id: "cid", secret: "sec"}),
+    ownSessionsOnly: own, store: {read: async k => files.get(k) ?? null, write: async (k, v) => { files.set(k, v); }, clear: async k => { files.delete(k); }},
+    http: async () => ({status: 200, data: []})});
+  const e = mk(true); await e.load("u1");
+  assert.equal(e.linked(), false);
+  assert.equal(files.has("session"), false);
+  assert.equal(e.status().pending, 1);
+  files.set("session", JSON.stringify({access_token: "OWN", refresh_token: "R", expiresAt: 9e15, clientID: "cid", own: true}));
+  const e2 = mk(true); await e2.load("u1");
+  assert.equal(e2.linked(), true);
+});

@@ -156,7 +156,6 @@
   // het token komt van Bingr (client-ID en -geheim van Bingr, alleen Lifetime); zonder dat alleen het openbare client-ID uit config.js
   const clientID = () => S.traktCfg?.id || C.traktClientId || "";
   /** Trakt-koppeling van het Bingr-account mag alleen voor het hoofdprofiel (geen kinderprofiel, niet lokaal). */
-  const canShareTrakt = () => Boolean(bingr.session && S.profile && !S.profile.local && S.profile.isMain === true && !S.profile.kids);
   /** Trakt-sleutels van Bingr (alleen Lifetime). Mislukt het ophalen (rate limit, uitval), dan één nieuwe poging en daarna de laatst
    *  bekende sleutels uit dit geheugen: zonder geheim kan Trakt geen verlopen token verversen. */
   let lastTraktCfg = null;
@@ -191,8 +190,7 @@
   const engine = TraktCore.createEngine({
     getClient: () => ({id: clientID(), secret: S.traktCfg?.id ? S.traktCfg.secret || "" : ""}),
     http,
-    loadSharedTokens: () => canShareTrakt() ? bingr.traktTokens() : Promise.reject(new Error("geen Bingr-koppeling")),
-    saveSharedTokens: tok => canShareTrakt() ? bingr.saveTraktTokens(tok) : Promise.resolve(null),
+    ownSessionsOnly: true,   // eigen Trakt-login per profiel: het tokenpaar wordt niet meer met Bingr gedeeld (een oud, overgenomen paar wordt weggegooid)
     store: {
       read: k => hasBridge() ? native("readTraktSession", {scope: vaultScope(k)}) : store.get(sk(k)),
       write: (k, v) => hasBridge() ? native("saveTraktSession", {scope: vaultScope(k), data: v}) : store.set(sk(k), v),
@@ -267,7 +265,7 @@
   }
   /** Foutcode van de motor (relink, dropped, notFound, paused, unreachable) in de gekozen taal. */
   const errorText = key => key ? t("err_" + key) : "";
-  const traktValue = () => engine.status().needsRelink ? t("relink").split(".")[0] : engine.linked() ? (S.viaBingr ? t("viaBingr") : t("linked")) : t("notLinked");
+  const traktValue = () => engine.status().needsRelink ? t("relink").split(".")[0] : engine.linked() ? t("linked") : t("notLinked");
 
   // ---------- lagen: sheets ----------
   const layer = document.getElementById("layer");
@@ -349,10 +347,8 @@
     store.set("track.bingr.profile", p ? p.id : "");
     if (p && !p.local) { S.gated = false; delete document.documentElement.dataset.gate; layer.querySelectorAll(".gate").forEach(n => n.remove()); }
     if (p && bingr.session && !p.kids) {
-      S.traktCfg = await loadTraktCfg();
-      try { await engine.syncShared(); } catch { /* geen Bingr-koppeling te lezen */ }
+      S.traktCfg = await loadTraktCfg();   // client-id en -geheim van Bingr (nodig om met een code te koppelen en te verversen)
     }
-    S.viaBingr = engine.linked();
     if (engine.linked()) { engine.start(); }
     void loadBingr(p).then(() => syncMyList());
     S.switching = false;
@@ -672,17 +668,55 @@
   const inLabel = item => { const tr = data.onTraktList(item), my = data.inMyList(item); return tr && my ? t("inBoth") : my && !tr ? t("inMyListOnly") : t("inWatchlist"); };
   function openTrakt() {
     openSheet(t("trakt"), (box, close) => {
-      const st = engine.status();
       box.append(sheetHead(t("trakt"), close));
-      if (engine.linked() && !st.needsRelink) {
-        box.append(h("p", null, t("traktViaBingrText")));
-      } else if (engine.linked()) {
-        box.append(h("div", {class: "note"}, h("strong", null, t("traktRelinkTitle")), h("span", {class: "small", role: "alert"}, t("err_relink"))));
-      } else {
-        box.append(h("div", {class: "note"}, h("strong", null, t("traktNotLinked")), h("span", {class: "small"}, t("traktNotLinkedText")), h("span", {class: "small"}, t("traktAutoJoin"))));
+      const area = h("div", {class: "stack"});
+      box.append(area);
+      let stopped = false;
+      box.addEventListener("sheetclose", () => { stopped = true; });
+      const canLink = () => Boolean(S.traktCfg?.id && S.traktCfg?.secret && S.profile && !S.profile.local && !S.profile.kids);
+      const linkButton = () => h("button", {type: "button", class: "btn", onclick: () => { void link(); }}, t("traktLink"));
+      function draw(message) {
+        const st = engine.status();
+        const kids = [];
+        if (engine.linked() && !st.needsRelink) {
+          kids.push(h("p", null, t("traktViaBingrText")),
+            h("button", {type: "button", class: "btn ghost", onclick: async () => { await engine.unlink(); invalidate(); close(); if (S.routed && !S.gated) renderTab(); reportState(); }}, t("traktUnlink")));
+        } else if (engine.linked()) {
+          kids.push(h("div", {class: "note"}, h("strong", null, t("traktRelinkTitle")), h("span", {class: "small", role: "alert"}, t("err_relink"))));
+          if (canLink()) kids.push(linkButton());
+        } else {
+          kids.push(h("div", {class: "note"}, h("strong", null, t("traktNotLinked")), h("span", {class: "small"}, t("traktNotLinkedText"))));
+          if (canLink()) kids.push(linkButton());
+        }
+        if (message) kids.unshift(h("p", {class: "small", role: "alert"}, message));
+        if (!bingr.session) kids.push(h("button", {type: "button", class: "btn ghost", onclick: () => { close(); openAccount(); }}, t("login")));
+        area.replaceChildren(...kids);
       }
-      if (!bingr.session) box.append(h("button", {type: "button", class: "btn ghost", onclick: () => { close(); openAccount(); }}, t("login")));
-      box.append(ext(BINGR_ACCOUNT_URL, {class: "btn"}, t("openBingr")));
+      /** Apparaatcode: de gebruiker keurt hem goed op trakt.tv/activate, daarna haalt Track het eigen tokenpaar op. */
+      async function link() {
+        area.replaceChildren(h("p", {class: "small", role: "status"}, t("loading")));
+        let dl;
+        try { dl = await engine.startDeviceLink(); } catch { if (!stopped) draw(t("traktLinkFail")); return; }
+        if (stopped) return;
+        area.replaceChildren(h("p", null, t("traktLinkStep")), h("p", {class: "usercode"}, dl.userCode), ext(dl.verificationURL, {class: "btn"}, t("traktOpenActivate")),
+          h("p", {class: "small", role: "status"}, t("traktWaiting")));
+        let wait = dl.interval;
+        while (!stopped && Date.now() < dl.expiresAt) {
+          await new Promise(r => setTimeout(r, wait));
+          if (stopped) return;
+          const r = await engine.pollDeviceLink(dl.deviceCode);
+          if (r === "linked") {
+            S.viaBingr = false; invalidate(); engine.start(); toast(t("traktLinkDone")); close();
+            if (S.routed && !S.gated) renderTab();
+            reportState();
+            return;
+          }
+          if (r === "failed") break;
+          if (r === "slow") wait += 5000;
+        }
+        if (!stopped) draw(t("traktLinkFail"));
+      }
+      draw();
     });
   }
 

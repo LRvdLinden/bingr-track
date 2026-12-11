@@ -137,6 +137,7 @@ html[data-shell=android] .tabbar{inset-inline-start:0;inset-inline-end:0;transfo
 .btn.sm{height:38px;font-size:14px;border-radius:19px;padding:0 16px}
 .bar{height:6px;border-radius:3px;background:#2e2e33;margin-top:6px}
 .bar>i{display:block;height:6px;border-radius:3px;background:var(--accent)}
+.usercode{font:700 32px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.18em;margin:6px 0;user-select:all}
 .note{border-radius:14px;background:var(--panel);border:1px solid var(--line);padding:14px 16px;font-size:14px;color:var(--sub);display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 .note .err-code{font-size:11px;opacity:.65}
 .note strong{color:#fff;font-size:15px}

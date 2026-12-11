@@ -35,6 +35,8 @@ with sync_playwright() as p:
     BTV_LIST = {"ok": True, "ttl": 21600, "series": [{"id": BS1, "title": "Kerstreeks", "description": "Een reeks over kerst", "cover": btv_link("sc"), "poster": btv_link("sp"), "sort": 5}],
         "items": [btv_item(BE1, "Deel 1", seriesId=BS1), btv_item(BE2, "Deel 2", seriesId=BS1, episode=2), btv_item(BE3, "Deel 3", seriesId=BS1, season=2), btv_item(BL1, "Losse film", sort=50)]}
     AUTH = {"mode": "ok"}
+    KEYS = {"on": False}           # geeft Bingr de Trakt-sleutels (config) van het account? alleen aan in de koppeltest
+    DEV = {"polls": 0}             # aantal controles van de apparaatcode
     BTRAKT = {"mode": "none"}   # Trakt-koppeling in het Bingr-account: linked | expired | none
     ONE_PROFILE = {"on": False}   # true: het Bingr-account heeft maar één profiel
     PUTS = []                      # put_state-aanroepen naar Bingr (sectie, data)
@@ -58,6 +60,7 @@ with sync_playwright() as p:
             elif act == "get_state" and "connections" in (body.get("sections") or []):
                 exp = "2020-01-01T00:00:00Z" if BTRAKT["mode"] == "expired" else "2099-01-01T00:00:00Z"
                 out = {"sections": {"connections": {"data": {"trakt": {"accessToken": "BA", "refreshToken": "BR", "expiresAt": exp, "username": "x"}, "opensubtitles": {"token": "os"}, "updatedAt": "2026-11-01T10:00:00Z"}}}} if BTRAKT["mode"] != "none" else {"sections": {}}
+            elif act == "config": out = {"traktClientID": "testclient", "traktClientSecret": "testsecret"} if KEYS["on"] else {}
             elif act == "put_state" and P1["fail"] and body.get("section") == "profile.p1": return route.fulfill(status=503, headers=h, content_type="application/json", body="{}")
             elif act == "put_state":
                 PUTS.append((body.get("section"), body.get("data")))
@@ -117,8 +120,8 @@ with sync_playwright() as p:
     check("Profiel" not in pg.locator(".tabbar").inner_text(), "geen tab Profiel")
     pg.click('.set-row:has-text("Trakt")'); pg.wait_for_selector(".sheet"); pg.screenshot(path=f"{out}/m-trakt.png")
     sheet = pg.locator(".sheet").inner_text()
-    check("nog niet gekoppeld" in sheet and "Mijn Bingr" in sheet and "Open Bingr" in sheet and "Trakt koppelen" not in sheet, "Trakt-scherm: melding om in Bingr te koppelen, geen eigen koppelknop")
-    check(pg.locator('.sheet a[href="https://bingr.online/account/"]').count() == 1, "Trakt-scherm: knop Open Bingr naar bingr.online/account")
+    check("nog niet gekoppeld" in sheet and "met een code" in sheet and "Lifetime" in sheet and "Mijn Bingr" not in sheet, "Trakt-scherm: eigen koppeling met een code (zonder Bingr-account geen knop), niet meer via Bingr")
+    check(pg.locator('.sheet a[href="https://bingr.online/account/"]').count() == 0, "Trakt-scherm: geen verwijzing meer naar Bingr om te koppelen")
     pg.keyboard.press("Escape")
     # agenda: dag kiezen en afleveringen aanvinken
     pg.click('.tabbar a[data-tab="agenda"]'); pg.wait_for_timeout(500)
@@ -412,6 +415,12 @@ with sync_playwright() as p:
         if path.startswith("/oauth/token"):
             if not auth_host: return route.fulfill(status=404, headers=h, content_type="application/json", body="{}")   # OAuth hoort op auth.trakt.tv
             return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"access_token": "AT", "refresh_token": "RT", "expires_in": 7200, "created_at": int(__import__("time").time())}))
+        if path.startswith("/oauth/device/code"):
+            return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"device_code": "DC1", "user_code": "ABCD1234", "verification_url": "https://trakt.tv/activate", "expires_in": 600, "interval": 1}))
+        if path.startswith("/oauth/device/token"):
+            DEV["polls"] += 1
+            if DEV["polls"] < 2: return route.fulfill(status=400, headers=h, content_type="application/json", body="{}")
+            return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps({"access_token": "OWN", "refresh_token": "OWNR", "expires_in": 7200, "created_at": int(__import__("time").time())}))
         if path.startswith("/calendars/my/shows"):
             return route.fulfill(status=200, headers=h, content_type="application/json", body=json.dumps([{"first_aired": iso(0).isoformat() + "Z", "episode": {"season": 1, "number": 5, "title": "Vijf", "ids": {}}, "show": show("Livestream", 1)}]))
         body = API.get(path)
@@ -435,7 +444,7 @@ with sync_playwright() as p:
         pg.add_init_script(SEED)
         if onb: pg.add_init_script("if (!sessionStorage.getItem('t.once')) { sessionStorage.setItem('t.once','1'); delete window.TRACK_SPLASH_MS; localStorage.removeItem('track.onboarded'); localStorage.removeItem('track.bingr.session'); }")   # eerste start; bij herladen blijft de vlag
         if seed:
-            pg.add_init_script("localStorage.setItem('track.v2." + UID + ".p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient'}))")
+            pg.add_init_script("localStorage.setItem('track.v2." + UID + ".p1.session', JSON.stringify({access_token:'AT',refresh_token:'RT',expiresAt:Date.now()+86400000,clientID:'testclient',own:true}))")
         if noflag: pg.add_init_script("localStorage.removeItem('track.onboarded');")
         if noprofile: pg.add_init_script("localStorage.removeItem('track.bingr.profile');")
         if splash is not None: pg.add_init_script("window.TRACK_SPLASH_MS=%d;" % splash)
@@ -481,7 +490,7 @@ with sync_playwright() as p:
         pg.click(f'.chip:has-text("{seg}")'); pg.wait_for_timeout(500)
         check(want in pg.locator(".page").inner_text(), f"live: {seg} toont {want}")
     pg.click('.tabbar a[data-tab="instellingen"]'); pg.wait_for_timeout(300)
-    check("via Bingr" in pg.locator('[data-trakt-value]').inner_text(), "live: Trakt gekoppeld via Bingr in Instellingen")
+    check("Gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "live: Trakt gekoppeld (eigen login) in Instellingen")
     check(not errs, "live: geen scriptfouten: " + "; ".join(errs[:3]))
     # Kijklijst met Trakt gekoppeld: Trakt én Mijn lijst van Bingr tegelijk, met teksten die beide noemen
     P1["doc"] = None; PUTS.clear(); posted.clear()
@@ -499,14 +508,23 @@ with sync_playwright() as p:
     pg.keyboard.press("Escape")
     check(not errs, "mijn lijst: geen scriptfouten (met Trakt): " + "; ".join(errs[:3]))
     P1["doc"] = None
-    # Trakt komt uit het Bingr-account: verlopen token wordt ververst en teruggezet; niet gekoppeld geeft de melding
+    # Trakt is niet meer gedeeld met Bingr: een (verlopen) tokenpaar in het Bingr-account wordt NIET overgenomen, niet ververst en nooit teruggeschreven
     posted.clear(); PUTS.clear(); BTRAKT["mode"] = "expired"
     pg, errs = live_page(390, 844, "?shell=ios#instellingen", seed=False)
     pg.wait_for_timeout(4500)
-    check(any(p.startswith("/oauth/token") for p, d in posted), "bingr: verlopen token uit het account wordt ververst (auth.trakt.tv)")
-    back = [d for sec, d in PUTS if sec == "connections"]
-    check(back and back[0]["trakt"]["refreshToken"] == "RT" and back[0]["trakt"]["accessToken"] == "AT" and back[0].get("opensubtitles"), "bingr: nieuw tokenpaar terug in het account, rest van connections blijft")
-    check("via Bingr" in pg.locator('[data-trakt-value]').inner_text(), "bingr: gekoppeld via het account")
+    check(not any(p.startswith("/oauth/token") for p, d in posted), "eigen login: tokenpaar uit het Bingr-account wordt niet gebruikt of ververst")
+    check(not [1 for sec, d in PUTS if sec == "connections"], "eigen login: Track schrijft niets terug in connections van Bingr")
+    check("Niet gekoppeld" in pg.locator('[data-trakt-value]').inner_text(), "eigen login: zonder eigen koppeling staat Track op niet gekoppeld")
+    # koppelen met een apparaatcode (alleen als Bingr de Trakt-sleutels van het account geeft)
+    KEYS["on"] = True
+    pg, errs = live_page(390, 844, "?shell=ios#instellingen", seed=False)
+    pg.wait_for_timeout(1500)
+    pg.click('.set-row:has-text("Trakt")'); pg.wait_for_selector(".sheet"); pg.wait_for_timeout(500)
+    pg.click('.sheet button:has-text("Koppel Trakt")'); pg.wait_for_selector(".sheet .usercode")
+    check(pg.locator(".sheet .usercode").inner_text() == "ABCD1234" and pg.locator('.sheet a[href="https://trakt.tv/activate"]').count() == 1, "eigen login: code en link naar trakt.tv/activate getoond")
+    pg.locator('[data-trakt-value]:text-is("Gekoppeld")').wait_for(timeout=15000)
+    check(any(p.startswith("/oauth/device/token") for p, d in posted) and not [1 for sec, d in PUTS if sec == "connections"], "eigen login: gekoppeld met een eigen code, niets naar Bingr geschreven")
+    KEYS["on"] = False
     check(pg.locator('[data-rate]').count() == 1 and pg.locator('[data-rate]').get_attribute("href") == "https://apps.apple.com/nl/app/id6839515804?action=write-review", "instellingen: knop Beoordeel BingrTrack naar de App Store (iOS-schil)")
     check(not errs, "bingr: geen scriptfouten: " + "; ".join(errs[:3]))
     BTRAKT["mode"] = "none"; PUTS.clear()

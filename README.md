@@ -2,7 +2,7 @@
 
 Companion voor iPhone, iPad en Android-telefoons en -tablets. Track leest bestaande Bingr-profielen, voortgang, Mijn lijst en kijkgeschiedenis. De app gebruikt uitsluitend de bestaande inlog- en leesroutes. Titels openen via de bestaande Bingr-web/app-link. Titels in Mijn lijst waarvoor de sync alleen een ID aanbiedt, worden waar mogelijk gekoppeld aan de ontvangen kijkgegevens.
 
-Voor de kalender, kijkgeschiedenis en watchlist van Trakt gebruikt Track de Trakt-koppeling uit Bingr; koppelen gebeurt alleen in Bingr, niet in Track. Op iPhone en iPad kun je in Profiel Face ID inschakelen om je Bingr-sessie bij een volgende start te herstellen. Android vraagt na een koude start opnieuw om je Bingr-login. Een Trakt-koppeling uit Bingr wordt op het hoofdprofiel gelezen zolang het token geldig is. Een aparte Trakt-koppeling bewaart haar toegangstoken per Bingr-account en profiel in de iOS-sleutelhanger of Android Keystore-opslag. Track leest de kijkgegevens en schrijft expliciete wijzigingen aan duimpjes, Mijn lijst en handmatige collecties naar het geselecteerde Bingr-profiel. Het bestaande protocol schrijft een hele sectie: Track leest vlak vóór opslaan opnieuw en behoudt andere velden, maar dit geeft geen atomische bescherming tegen gelijktijdige writes van andere apparaten.
+Voor de kalender, kijkgeschiedenis en watchlist van Trakt koppelt Track Trakt zelf met een eigen login (Instellingen → Trakt, met een apparaatcode op trakt.tv/activate); het tokenpaar wordt niet meer met Bingr gedeeld (vanaf 1.0.2 build 19), zodat Bingr en Track elkaars refresh-token niet kunnen ongeldig maken. Een oud, uit Bingr overgenomen paar wordt bij de eerste start weggegooid: eenmalig opnieuw koppelen. Op iPhone en iPad kun je in Profiel Face ID inschakelen om je Bingr-sessie bij een volgende start te herstellen. Android vraagt na een koude start opnieuw om je Bingr-login. Een Trakt-koppeling uit Bingr wordt op het hoofdprofiel gelezen zolang het token geldig is. Een aparte Trakt-koppeling bewaart haar toegangstoken per Bingr-account en profiel in de iOS-sleutelhanger of Android Keystore-opslag. Track leest de kijkgegevens en schrijft expliciete wijzigingen aan duimpjes, Mijn lijst en handmatige collecties naar het geselecteerde Bingr-profiel. Het bestaande protocol schrijft een hele sectie: Track leest vlak vóór opslaan opnieuw en behoudt andere velden, maar dit geeft geen atomische bescherming tegen gelijktijdige writes van andere apparaten.
 
 ## Bouwen
 
@@ -17,7 +17,7 @@ De workflow is handmatig opnieuw te starten na het instellen van de variabelen.
 
 Apple en Android gebruiken hetzelfde versiebestand (`TrackVersion.xcconfig`). Apple bundelt `web/`; de Android-app laadt dezelfde webapp van https://track.bingr.online in de WebView.
 
-Wanneer er geen eigen Trakt-client-ID is opgegeven, gebruikt Track na het inloggen de Trakt-configuratie die Bingr voor het account beschikbaar stelt. Koppel met een tijdelijke apparaatcode. Track schrijft geen Trakt-tokens naar Bingr. Verhoog bij elke oplevering TRACK_BUILD in TrackVersion.xcconfig met één. Houd TRACK_VERSION op 1.0.1 tot een expliciete versie-upgrade.
+Wanneer er geen eigen Trakt-client-ID is opgegeven, gebruikt Track na het inloggen de Trakt-configuratie die Bingr voor het account beschikbaar stelt. Koppel met een tijdelijke apparaatcode. Track schrijft geen Trakt-tokens naar Bingr. Verhoog bij elke oplevering TRACK_BUILD in TrackVersion.xcconfig met één. Houd TRACK_VERSION op 1.0.2 tot een expliciete versie-upgrade.
 
 De builds gebruiken één PNG-render van de oorspronkelijke SwiftUI-component `BingrLogo`. De Xcode-zip en APK bevatten die asset. Voor een lokale checkout kun je de asset ophalen uit de GitHub Actions-build, of op macOS genereren met `swiftc -parse-as-library tools/RenderBingrWordmark.swift -o /tmp/render-bingr-wordmark && /tmp/render-bingr-wordmark web/bingr-wordmark.png`.
 
@@ -41,7 +41,7 @@ De repo is openbaar, dus bouwresultaten staan nooit onversleuteld op GitHub. De 
 Populair en zoeken (⌘K of `/`); Lijsten heeft Kijklijst, Slimme lijsten, Mijn lijsten, Vind ik leuk, Gedeeld, Geschiedenis, Bibliotheek, Beoordelingen en Statistieken. Routes:
 `#tab` of `#tab/subroute`. Op desktop (≥ 900 px, niet in de schil) staat links een vaste zijbalk met groepen en subitems; per kaart verschijnt bij hover een ⋮-menu.
 De iOS- en Android-apps zijn schillen die `https://track.bingr.online/?shell=ios|android` laden: zie `docs/SHELL.md`.
-Zonder Bingr-sessie toont Track alleen een inlogscherm (inlogpoort, zie docs/SHELL.md); voorbeeldgegevens bestaan alleen in de tests. Zonder Trakt-koppeling toont Track na het inloggen een koppelinstructie.
+Zonder Bingr-sessie toont Track alleen een inlogscherm (inlogpoort, zie docs/SHELL.md); voorbeeldgegevens bestaan alleen in de tests. Zonder Trakt-koppeling toont Track na het inloggen een koppelknop (apparaatcode).
 
 Talen: 11 (en, nl, de, fr, es, it, pt, tr, pl, ar, zh-Hans). Bron: `tools/i18n/` (`web_a.py`, `web_b.py`, `native.py`); `python3 tools/i18n/gen_web.py` en `python3 tools/i18n/gen_native.py` maken `web/i18n.js`, de xcstrings en de Android-strings.
 
@@ -70,7 +70,7 @@ De iPhone- en iPad-app is een SwiftUI-schil (`Apple/`) om de webapp uit `web/`. 
     - `trakt`: `{status: 'loading'|'unlinked'|'linked'|'relink'|'bingr'|'unavailable', username, canLink}`.
     - `faceID`: `{enabled}`. `sync`: `{lastSync (ms sinds epoch), pending, error}`. `account`: een korte weergavenaam of e-mailadres van het Bingr-account.
 - Schil naar web: `window.shellCommand({cmd, ...})` met `cmd` = `state`, `switchProfile` (`id`), `chooseProfile`, `logout`, `faceID` (`enable`) of `sync`. Bestaat de functie niet, dan gebeurt er niets.
-- Trakt: koppelen gebeurt alleen in Bingr; native Instellingen toont alleen de status. Zie docs/SHELL.md.
+- Trakt: koppelen gebeurt in de webapp (Instellingen → Trakt, eigen login); native Instellingen toont alleen de status. Zie docs/SHELL.md.
 - Beoordelingsvraag (`requestReview`): de eerste keer 4 uur na het eerste gebruik op dit toestel, daarna hooguit een keer per week, een paar seconden na het openen en alleen met een gekozen profiel (niet bij inloggen, profielkeuze, pincode of vergrendeling).
 - Teksten staan in `Apple/Localizable.xcstrings` (NL en EN).
 
@@ -81,7 +81,7 @@ De Android-app (`android/`, Kotlin, Jetpack Compose, Material 3) is een schil om
 - Tabs: Vandaag, Agenda, Ontdekken, Lijsten (de webapp, via `location.hash` = `#vandaag`, `#agenda`, `#ontdekken`, `#lijsten`) en Instellingen (volledig native; `#instellingen` bestaat niet in de web). Profielknop: avatar van 30 dp met vette chevron, dropdown zoals in de Bingr Android-app (andere profielen, Profiel wisselen, Profielen beheren, Instellingen, Account, Support, Uitloggen).
 - Web naar schil, via `window.BingrAndroid` (alleen vanaf de vertrouwde herkomst): `postMessage(json)` met dezelfde berichten als op iOS (`{type:'tab', id}`, `{type:'state', ...}` met precies dezelfde velden als in het iOS-contract hierboven, `{type:'profileMenu'}`), of de losse varianten `onTab(id)`, `onProfileMenu()` en `onState(json)`. Zonder `profile` in de state (inloggen, "Wie kijkt er?", pincode) verbergt de schil de onderbalk en de profielknop. `photo` (JPEG) en `emoji` worden getoond, `image` (kinderavatars) niet; Face ID bestaat niet op Android en wordt genegeerd.
 - Schil naar web: `window.shellCommand({cmd, ...})` met dezelfde opdrachten als op iOS: `state`, `switchProfile` (`id`), `chooseProfile`, `logout` of `sync`.
-- Trakt: koppelen gebeurt alleen in Bingr; native Instellingen toont alleen de status. `window.TrackNative` (netwerk naar Bingr en Trakt, pincontrole, Trakt-kluis in de Android Keystore) blijft beschikbaar, alleen voor de vertrouwde herkomst.
+- Trakt: koppelen gebeurt in de webapp (Instellingen → Trakt, eigen login); native Instellingen toont alleen de status. `window.TrackNative` (netwerk naar Bingr en Trakt, pincontrole, Trakt-kluis in de Android Keystore) blijft beschikbaar, alleen voor de vertrouwde herkomst.
 - Beoordelingsvraag (Play In-App Review): de eerste keer 4 uur na het eerste gebruik op dit toestel, daarna hooguit een keer per week, 6 seconden na een rustig moment (pagina geladen, app in beeld, profiel gekozen, geen menu of dialoog open; niet bij inloggen, profielkeuze of pincode).
 - Teksten staan in `android/app/src/main/res/values/strings.xml` (EN) en `values-nl/strings.xml` (NL).
 

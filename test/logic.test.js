@@ -198,11 +198,14 @@ test("Bingr-rood: exact #E50914 (licht #ff2a35 en #ff5a63), geen oude rood-tinte
   }
 });
 
-test("Geen eigen Trakt-koppelflow meer in Track (koppelen en ontkoppelen alleen in Bingr)", () => {
+test("Eigen Trakt-login in Track: alleen de apparaatcode, geen browser-OAuth, geen intrekken, en geen deling van het tokenpaar met Bingr", () => {
   for (const f of ["app.js", "trakt-core.js", "logic.js", "data.js", "bingr.js"]) {
     const txt = fs.readFileSync(path.join(__dirname, "../web", f), "utf8");
-    assert.ok(!/oauth\/authorize|oauth\/device|oauth\/revoke|code_verifier|pkce|bingrTrackOAuth|track\.oauth|startOAuth|startDevice|completeOAuth|linkAction|"linkTrakt"|"unlink"/i.test(txt), "koppelflow gevonden in " + f);
+    assert.ok(!/oauth\/authorize|oauth\/revoke|code_verifier|pkce|bingrTrackOAuth|track\.oauth|startOAuth|completeOAuth/i.test(txt), "browser-OAuth of intrekken gevonden in " + f);
   }
+  const app = fs.readFileSync(path.join(__dirname, "../web/app.js"), "utf8");
+  assert.ok(!/loadSharedTokens|saveSharedTokens|syncShared\(/.test(app), "app.js deelt het Trakt-tokenpaar weer met Bingr");
+  assert.ok(/ownSessionsOnly: true/.test(app), "oude, uit Bingr overgenomen sessies moeten worden weggegooid");
 });
 
 test("browsertaal: Nederlands wint zodra het in de lijst staat, anders de eerste ondersteunde taal, anders Engels", () => {

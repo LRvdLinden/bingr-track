@@ -95,10 +95,10 @@ final class TrackBridge: NSObject, ObservableObject, WKScriptMessageHandler, WKN
                                    in: nil, in: .page, completionHandler: nil)
     }
 
-    /// Wat `open` in de browser mag openen: bingr.online, IMDb, TMDB en van Trakt alleen de aanmeldpagina https://trakt.tv/auth/join.
+    /// Wat `open` in de browser mag openen: bingr.online, IMDb, TMDB en van Trakt alleen de aanmeld- en activeerpagina (https://trakt.tv/auth/join en /activate).
     private static func isOpenAllowed(_ url: URL) -> Bool {
         let host = url.host ?? ""
-        if host == "trakt.tv" { return url.path == "/auth/join" }
+        if host == "trakt.tv" { return ["/auth/join", "/activate"].contains(url.path) }
         return ["bingr.online", "www.imdb.com", "www.themoviedb.org"].contains(host)
     }
 
