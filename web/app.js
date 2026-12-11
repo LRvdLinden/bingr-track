@@ -132,7 +132,7 @@
   // ---------- netwerk ----------
   async function http(url, body, headers = {}, method) {
     if (hasBridge()) {
-      const r = await native("request", {url, body: body ?? null, headers, method: method || (body == null ? "GET" : "POST")});
+      const r = await native("request", {url, body: body ?? null, headers: /trakt\.tv/.test(url) && !headers["User-Agent"] ? {...headers, "User-Agent": "BingrTrack/" + (C.version || "1")} : headers, method: method || (body == null ? "GET" : "POST")});
       return {status: r?.status ?? 0, data: r?.data ?? null, headers: r?.headers || {}};
     }
     const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 25000);
@@ -679,7 +679,7 @@
       async function link() {
         area.replaceChildren(h("p", {class: "small", role: "status"}, t("loading")));
         let dl;
-        try { dl = await engine.startDeviceLink(); } catch (e) { if (!stopped) draw(e?.status === 403 ? t("traktNotLinkedText") : t("traktLinkFail") + (e?.message ? " (" + e.message + ")" : "")); return; }
+        try { dl = await engine.startDeviceLink(); } catch (e) { if (!stopped) draw(e?.status === 403 ? t("traktNotLinkedText") : t("traktLinkFail") + (e?.message ? " (" + e.message + " · w3)" : " (w3)")); return; }
         if (stopped) return;
         area.replaceChildren(h("p", null, t("traktLinkStep")), h("p", {class: "usercode"}, dl.userCode), ext(dl.verificationURL, {class: "btn"}, t("traktOpenActivate")),
           h("p", {class: "small", role: "status"}, t("traktWaiting")));

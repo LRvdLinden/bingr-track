@@ -115,7 +115,8 @@
     async function oauthPost(path, body, id) {
       let last = {status: 0, data: null, headers: {}};
       for (const base of [AUTH_BASE, API_BASE]) {
-        try { last = await deps.http(base + path, body, {"trakt-api-version": "2", "trakt-api-key": id}, "POST"); } catch { last = {status: 0, data: null, headers: {}}; }
+        try { last = await deps.http(base + path, body, base === AUTH_BASE ? {} : {"trakt-api-version": "2", "trakt-api-key": id}, "POST"); }   // auth.trakt.tv staat alleen Content-Type/Authorization/Accept toe (CORS)
+         catch { last = {status: 0, data: null, headers: {}}; }
         if (last.status && last.status < 500) return last;
       }
       return last;
