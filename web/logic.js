@@ -418,7 +418,83 @@
     const found = (codes || []).map(resolve).filter(Boolean);
     return found.includes("nl") ? "nl" : (found[0] || "en");
   }
-  const api = {ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle, externalId, listServerID, myListMatches, myListEdit, FALLBACK_SID,
+
+  // ---- Gelijktijdigheid: tabbladen, servertijd, Retry-After (gedeeld door bingr.js en trakt-core.js) ----
+  const rnd = () => Math.random().toString(36).slice(2, 10);
+  /** Eén schrijver tegelijk over tabbladen: `navigator.locks` als die er is, anders een korte "lease" in synchrone opslag (localStorage-achtig:
+   *  get/set/del). `run(naam, fn, {wait})` wacht maximaal `wait` ms op de sleutel en geeft {ran, value}; ran=false = een ander tabblad werkt al. */
+  function createTabLock({locks, storage, now, sleep, ttl, id} = {}) {
+    const clockNow = now || (() => Date.now());
+    const nap = sleep || (ms => new Promise(r => setTimeout(r, ms)));
+    const me = id || rnd(), lease = ttl || 60000;
+    const key = name => "track.lock." + name;
+    const parse = raw => { try { const v = JSON.parse(raw); return v && typeof v === "object" ? v : null; } catch { return null; } };
+    function tryLease(name) {
+      const v = parse(storage.get(key(name)));
+      if (v && v.id !== me && v.until > clockNow()) return false;
+      storage.set(key(name), JSON.stringify({id: me, until: clockNow() + lease}));
+      return parse(storage.get(key(name)))?.id === me;   // controle na het schrijven: verloren race = een ander tabblad heeft hem
+    }
+    async function run(name, fn, {wait = 0} = {}) {
+      if (locks && typeof locks.request === "function") {
+        if (!wait) return locks.request(name, {ifAvailable: true}, async granted => granted ? {ran: true, value: await fn()} : {ran: false});
+        const ctl = typeof AbortController === "function" ? new AbortController() : null;
+        const timer = ctl ? setTimeout(() => ctl.abort(), wait) : null;
+        try { return await locks.request(name, ctl ? {signal: ctl.signal} : {}, async () => { if (timer) clearTimeout(timer); return {ran: true, value: await fn()}; }); }
+        catch (e) { if (e?.name === "AbortError") return {ran: false}; throw e; }
+        finally { if (timer) clearTimeout(timer); }
+      }
+      if (!storage) return {ran: true, value: await fn()};   // niets om mee te delen: alleen dit tabblad
+      const end = clockNow() + wait;
+      while (!tryLease(name)) { if (clockNow() >= end) return {ran: false}; await nap(100); }
+      try { return {ran: true, value: await fn()}; }
+      finally { const v = parse(storage.get(key(name))); if (v?.id === me) storage.del(key(name)); }
+    }
+    return {run, id: me};
+  }
+  /** Berichten tussen tabbladen: BroadcastChannel, anders `storage`-events. Een tabblad hoort zijn eigen berichten niet. */
+  function createTabChannel(name, onMessage, {BC, storage, target} = {}) {
+    const me = rnd();
+    if (BC) {
+      const ch = new BC(name); if (typeof ch.unref === "function") ch.unref();
+      ch.onmessage = e => { if (e?.data?.from !== me) onMessage(e.data.msg); };
+      return {post: msg => { try { ch.postMessage({from: me, msg}); } catch { /* kanaal dicht */ } }, close: () => { try { ch.close(); } catch { /* al dicht */ } }};
+    }
+    const key = "track.bc." + name;
+    const handler = e => { if (e?.key !== key || !e.newValue) return; try { const v = JSON.parse(e.newValue); if (v.from !== me) onMessage(v.msg); } catch { /* geen bericht */ } };
+    if (target?.addEventListener) target.addEventListener("storage", handler);
+    let n = 0;
+    return {post: msg => { try { storage?.set(key, JSON.stringify({from: me, n: ++n, msg})); } catch { /* opslag vol */ } }, close: () => target?.removeEventListener?.("storage", handler)};
+  }
+  /** Servertijd: uit de `Date`-kopregel of een veld in het antwoord (serverTime, ms of ISO). `now()` = lokale tijd gecorrigeerd met de laatst bekende afwijking
+   *  en nooit terug in de tijd; `skewed()` = de klok wijkt meer dan `limit` ms af (standaard 5 minuten). Zonder servertijd blijft het de lokale klok. */
+  function createClock({now, limit} = {}) {
+    const local = now || (() => Date.now());
+    let offset = null, last = 0;
+    const toMs = v => { if (v == null || v === "") return 0; const n = Number(v); if (Number.isFinite(n) && n > 0) return n < 1e12 ? n * 1000 : n; const d = Date.parse(v); return Number.isFinite(d) ? d : 0; };
+    const header = (h, k) => { if (!h) return null; if (typeof h.get === "function") return h.get(k); const key = Object.keys(h).find(x => x.toLowerCase() === k); return key ? h[key] : null; };
+    function observe(headers, data) {
+      const ms = toMs(data?.serverTime ?? data?.server_time) || toMs(header(headers, "date"));
+      if (ms < 1.5778e12 || ms > 4.1e12) return false;   // geen echte tijd (voor 2020 of na 2099): negeren
+      offset = ms - local(); return true;
+    }
+    const api = {
+      observe, known: () => offset !== null, offset: () => offset ?? 0,
+      skewed: () => offset !== null && Math.abs(offset) > (limit || 5 * 60000),
+      now() { const t = Math.max(local() + (offset ?? 0), last + 1); last = t; return t; },
+      /** De tijd van een gebruikersactie voor een conflictbeslissing: met de afwijking van toen, en nooit meer dan een minuut in de toekomst van de server. */
+      stamp(at, adjusted) { let t = Number(at) || api.now(); if (!adjusted && offset !== null) t += offset; return Math.min(t, local() + (offset ?? 0) + 60000); }
+    };
+    return api;
+  }
+  /** Retry-After (seconden of HTTP-datum) in ms, 0 als afwezig of onzin; maximaal een uur. */
+  function retryAfterMs(value, now) {
+    if (value == null || value === "") return 0;
+    const n = Number(value);
+    const ms = Number.isFinite(n) ? n * 1000 : Date.parse(value) - (now || Date.now());
+    return Number.isFinite(ms) && ms > 0 ? Math.min(ms, 3600000) : 0;
+  }
+  const api = {createTabLock, createTabChannel, createClock, retryAfterMs, ymd, parseYmd, addDays, startOfWeek, weekDays, groupByDay, gradIndex, pct, minutesLeft, epLabel, media, fromRow, fromCalendar, parseRatings, bingrIndex, normTitle, externalId, listServerID, myListMatches, myListEdit, FALLBACK_SID,
     BTV_SID, btvKey, btvProgressKey, btvIdOf, btvCatalog, btvShow, btvEdit, isUuid,
     verifyPin, duration,
     dayOffset, monthGrid, streak, runtimeText, episodeBadge, byMedia, interleave, unique, pickLang};

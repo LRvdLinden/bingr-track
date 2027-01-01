@@ -430,3 +430,80 @@ test("authCall: 403 (geen Lifetime) bij het aanvragen van de code geeft een fout
   await e.load("u1");
   await assert.rejects(e.startDeviceLink(), err => err.status === 403);
 });
+
+// ---- gelijktijdigheid: twee tabbladen, tijdelijke fouten, verlies melden ----
+function twoTabs(handler) {
+  const files = new Map(); const calls = []; let t = 1_000_000_000_000;
+  const mk = (tabLock) => createEngine({now: () => t, timers: {setTimeout: () => 0, clearTimeout() {}}, sleep: async ms => { t += ms; }, getClient: () => ({id: "cid", secret: "sec"}),
+    store: {read: async k => files.get(k) ?? null, write: async (k, v) => { files.set(k, v); }, clear: async k => { files.delete(k); }},
+    http: async (url, body, headers, method) => { calls.push({url, body, method}); return handler({url, body, method, calls}); }, tabLock});
+  return {files, calls, mk, advance: ms => { t += ms; }, now: () => t};
+}
+const freshSession = s => ({access_token: "A1", refresh_token: "R1", expires_in: 20 * 3600, created_at: Math.floor(s.now() / 1000)});
+
+test("twee tabbladen: wijzigingen uit beide wachtrijen blijven bewaard (samenvoegen in de kluis)", async () => {
+  const s = twoTabs(() => ({status: 503, data: null}));
+  const a = s.mk(), b = s.mk();
+  await a.load("u1"); await a.setSession(freshSession(s), "cid"); await b.load("u1");
+  a.markWatched("movies", {tmdb: 1}); await new Promise(r => setImmediate(r));
+  b.markWatched("movies", {tmdb: 2}); await new Promise(r => setImmediate(r));
+  a.markWatched("movies", {tmdb: 3});
+  await a.reloadQueue(); await b.reloadQueue();
+  await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  const stored = JSON.parse(s.files.get("queue"));
+  assert.equal(stored.length, 3);
+});
+
+test("twee tabbladen: wat het ene tabblad verstuurd heeft, stuurt het andere niet nog eens", async () => {
+  const s = twoTabs(({url}) => ({status: 200, data: {added: {movies: 1}}}));
+  const a = s.mk(), b = s.mk();
+  await a.load("u1"); await a.setSession(freshSession(s), "cid");
+  a.markWatched("movies", {tmdb: 1}); await new Promise(r => setImmediate(r));
+  await b.load("u1"); b.setSession && await b.setSession(freshSession(s), "cid");
+  assert.equal(b.queue.length, 1);
+  await a.flush();
+  s.calls.length = 0;
+  await b.flush();   // b leest de kluis opnieuw: leeg
+  assert.equal(s.calls.filter(c => c.url.includes("/sync/history")).length, 0);
+  assert.equal(b.queue.length, 0);
+});
+
+test("tabblad-lock: een tweede tabblad dat tegelijk flusht slaat over", async () => {
+  const s = twoTabs(async () => ({status: 200, data: {}}));
+  const locks = new Set();
+  const tabLock = {run: async (name, fn) => { if (locks.has(name)) return {ran: false}; locks.add(name); try { return {ran: true, value: await fn()}; } finally { locks.delete(name); } }};
+  const a = s.mk(tabLock), b = s.mk(tabLock);
+  await a.load("u1"); await a.setSession(freshSession(s), "cid"); await b.load("u1"); await b.setSession(freshSession(s), "cid");
+  a.markWatched("movies", {tmdb: 1}); await new Promise(r => setImmediate(r));
+  await b.reloadQueue();
+  await Promise.all([a.flush(), b.flush()]);
+  assert.equal(s.calls.filter(c => c.url.includes("/sync/history")).length, 1);
+});
+
+test("408 is tijdelijk: blijft in de wachtrij met uitstel, niet weggegooid", async () => {
+  const s = setup(({url}) => url.includes("/sync/") ? {status: 408, data: null} : ok([]));
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s), "cid");
+  s.engine.markWatched("movies", {tmdb: 603});
+  await s.engine.flush();
+  assert.equal(s.engine.queue.length, 1);
+  assert.equal(s.engine.status().lost, 0);
+});
+
+test("wachtrij vol of te groot: verlies wordt geteld (takeLost) in plaats van stil weggegooid", async () => {
+  const s = setup(() => ({status: 503, data: null}));
+  await s.engine.load("u1"); await s.engine.setSession(fresh(s), "cid");
+  for (let i = 1; i <= 505; i++) s.engine.markWatched("movies", {tmdb: i});
+  await new Promise(r => setImmediate(r)); await new Promise(r => setImmediate(r));
+  const lost = s.engine.takeLost();
+  assert.ok(lost >= 5);                                  // boven 500 of boven 60 kB valt de oudste weg, maar telt mee
+  assert.equal(s.engine.queue.length + lost, 505);
+  assert.equal(s.engine.takeLost(), 0);
+});
+
+test("te oude wachtrij-items (14 dagen) bij het laden worden geteld", async () => {
+  const s = setup(() => ok([]));
+  s.files.set("queue", JSON.stringify([{id: "x", path: "/sync/history", body: {}, key: "k", at: s.now() - 15 * 24 * 3600e3}, {id: "y", path: "/sync/history", body: {}, key: "k2", at: s.now()}]));
+  await s.engine.load("u1");
+  assert.equal(s.engine.queue.length, 1);
+  assert.equal(s.engine.takeLost(), 1);
+});

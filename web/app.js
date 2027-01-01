@@ -153,6 +153,8 @@
   const makeBingr = () => TrackBingr.create({url: C.supabaseUrl, key: C.supabaseKey, http, store, onSession: sess => { if (faceID.enabled && hasBridge()) native("updateFaceID", {token: sess.refresh_token}).catch(() => {}); }});
   const faceID = {enabled: false, available: false};
   let bingr = makeBingr();
+  /** Andere tabbladen schrijven in dezelfde wachtrij: bij een wijziging daar de openstaande acties opnieuw tonen en afwerken. */
+  const wireBingr = () => bingr.onQueueChange(() => { void syncMyList(); reportLost(); });
   // Track heeft een eigen Trakt-app: alleen het openbare client-ID staat in config.js; het geheim staat op de server (device-auth, stap trakt_oauth)
   const clientID = () => C.traktClientId || "";
   const sk = k => "track.v2." + S.scope + "." + k;
@@ -176,6 +178,8 @@
   const engine = TraktCore.createEngine({
     getClient: () => ({id: clientID(), secret: ""}),
     http,
+    tabLock: L.createTabLock({locks: typeof navigator !== "undefined" ? navigator.locks : undefined, storage: store}),   // één tabblad tegelijk verstuurt naar Trakt
+    channel: (name, onMsg) => L.createTabChannel(name, onMsg, {BC: window.BroadcastChannel, storage: store, target: window}),
     ownSessionsOnly: true,   // eigen Trakt-login per profiel: het tokenpaar wordt niet meer met Bingr gedeeld (een oud, overgenomen paar wordt weggegooid)
     store: {
       read: k => hasBridge() ? native("readTraktSession", {scope: vaultScope(k)}) : store.get(sk(k)),
@@ -238,7 +242,11 @@
     const m = Math.round((Date.now() - ts) / 60000);
     return m < 1 ? t("justNow") : m < 60 ? new Intl.RelativeTimeFormat(locale(), {numeric: "auto"}).format(-m, "minute") : fmt(new Date(ts), {hour: "2-digit", minute: "2-digit"});
   };
+  /** Wijzigingen die niet gesynchroniseerd konden worden (wachtrij vol, te oud of geweigerd) melden we één keer, in plaats van ze stil weg te gooien. */
+  function reportLost() { const n = bingr.takeLost() + engine.takeLost(); if (n > 0) toast(t("syncLost", n)); }
+  wireBingr();
   engine.on(status => {
+    if (status.lost) reportLost();
     if (status.changed?.length) { invalidate(); if (!document.querySelector(".sheet-back,.picker")) renderTab(); }
     const v = document.querySelector("[data-sync-value]"); if (v) v.textContent = syncValue();
     const tv = document.querySelector("[data-trakt-value]"); if (tv) tv.textContent = traktValue();
@@ -357,6 +365,7 @@
     if (!p || !id) return;
     let done = false;
     try { done = await bingr.setMyList(p.id, item, on); } catch { done = false; }
+    reportLost();
     if (!done) { toast(t("mylistRetry")); return; }
     await settleMyList(p, [{id, on}]);
   }
@@ -375,6 +384,7 @@
     const p = S.profile; if (!p || p.local || !uuid) return;
     let done = false;
     try { done = kind === "btvlist" ? await bingr.setBtvList(p.id, uuid, on) : await bingr.setBtvWatched(p.id, uuid, on); } catch { done = false; }
+    reportLost();
     if (!done) { toast(t(kind === "btvlist" ? "mylistRetry" : "btvSeenRetry")); return; }
     await settleMyList(p, []);
   }
@@ -386,6 +396,7 @@
     for (const o of ops) { const m = /^tmdb-(movie|tv)-(\d+)$/.exec(o.id); if (m) data.setListOverride((m[1] === "movie" ? "movie" : "show") + ":tmdb:" + m[2], o.on); }
     if (!ops.length) return;
     try { await bingr.flushMyList(); } catch { return; }
+    reportLost();
     await settleMyList(p, ops);
   }
   /** Profiel kiezen; vraagt de pincode als het profiel er een heeft. */
@@ -1505,7 +1516,7 @@
         if (c?.trakt) C.traktClientId = String(c.trakt);
         faceID.available = Boolean(c?.faceID); faceID.enabled = Boolean(c?.faceIDEnabled);
         for (const k of NATIVE_PREFS) { const v = c?.prefs?.[k]; if (typeof v === "string" && v) store.seed(k, v); }   // iOS: de webweergave bewaart niets tussen starts
-        bingr = makeBingr();
+        bingr.close?.(); bingr = makeBingr(); wireBingr();
       } catch { /* zonder schil-configuratie: standaardwaarden */ }
     }
     S.gated = true; document.documentElement.dataset.gate = "1";

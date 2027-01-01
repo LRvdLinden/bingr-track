@@ -44,6 +44,9 @@
     let flushTimer = null, interval = null, kick = null;
     let lastSync = 0, lastError = "", lastActivities = null;
     let episodesLoaded = false, shareDirty = false;
+    let lost = 0;   // wijzigingen die niet bewaard of verstuurd konden worden (wachtrij vol, te oud, te groot); de app toont dit (takeLost)
+    const persisted = new Set(), finished = new Set();   // wachtrij-ids die in de kluis staan / door dit tabblad zijn afgehandeld (voor het samenvoegen met andere tabbladen)
+    let persistChain = Promise.resolve(), channel = null;
     let pausedUntil = 0, rateUntil = 0, lastWrite = 0;
     let refreshFail = "";   // reden van de laatste mislukte verversing ("" = geen): nosecret, network, <HTTP-status>
     let writeChain = Promise.resolve();
@@ -60,7 +63,7 @@
 
     function status() {
       // lastError is een foutcode (relink, dropped, notFound, paused, unreachable); de web vertaalt hem (err_<code>)
-      return {linked: Boolean(session), needsRelink, pending: queue.length, lastSync, lastError, errorKey: lastError, busy: Boolean(flushing || pulling)};
+      return {linked: Boolean(session), needsRelink, pending: queue.length, lost, lastSync, lastError, errorKey: lastError, busy: Boolean(flushing || pulling)};
     }
 
     async function load(newScope) {
@@ -78,16 +81,48 @@
       try {
         const raw = await store().read(qKey());
         const value = raw && JSON.parse(raw);
-        if (Array.isArray(value)) queue = value.filter(x => x && x.path && now() - (x.at || 0) < MAX_AGE).slice(-MAX_QUEUE);
+        if (Array.isArray(value)) {
+          const valid = value.filter(x => x && x.path);
+          const fresh = valid.filter(x => now() - (x.at || 0) < MAX_AGE);
+          lost += valid.length - fresh.length;
+          if (fresh.length > MAX_QUEUE) lost += fresh.length - MAX_QUEUE;
+          queue = fresh.slice(-MAX_QUEUE);
+          for (const x of queue) persisted.add(x.id);
+        }
       } catch {}
+      if (channel) { channel.close(); channel = null; }
+      if (deps.channel && scope) channel = deps.channel("track.trakt.q." + scope, () => { void reloadQueue().then(emit); });
       loaded = true;
       emit();
     }
-    async function persistQueue() {
+    /** Leest de wachtrij uit de kluis en voegt wijzigingen van andere tabbladen toe; wat een ander tabblad al heeft afgehandeld, valt hier weg. */
+    async function reloadQueue() {
       if (!scope) return;
-      while (queue.length > 1 && JSON.stringify(queue).length > 60000) queue.shift();   // de kluis neemt maximaal 64 kB
-      try { if (queue.length) await store().write(qKey(), JSON.stringify(queue)); else await store().clear(qKey()); } catch {}
+      let stored = [];
+      try { const raw = await store().read(qKey()); const v = raw && JSON.parse(raw); if (Array.isArray(v)) stored = v.filter(x => x && x.path && x.id); } catch { return; }
+      const ids = new Set(stored.map(x => x.id));
+      const mine = queue.filter(x => !persisted.has(x.id) || ids.has(x.id));   // eigen, nog niet bewaard of nog in de kluis
+      for (const x of stored) if (!finished.has(x.id) && !mine.some(m => m.id === x.id)) {
+        const twin = mine.findIndex(m => m.key === x.key);   // zelfde ding: de nieuwste actie wint
+        if (twin >= 0) { if ((x.at || 0) > (mine[twin].at || 0)) mine[twin] = x; } else mine.push(x);
+      }
+      mine.sort((a, b) => (a.at || 0) - (b.at || 0));
+      queue = mine.filter(x => now() - (x.at || 0) < MAX_AGE);
+      for (const x of queue) if (ids.has(x.id)) persisted.add(x.id);
     }
+    function persistQueue() {
+      persistChain = persistChain.then(async () => {
+        if (!scope) return;
+        await reloadQueue();
+        if (queue.length > MAX_QUEUE) { lost += queue.length - MAX_QUEUE; queue = queue.slice(-MAX_QUEUE); }
+        while (queue.length > 1 && JSON.stringify(queue).length > 60000) { queue.shift(); lost++; }   // de kluis neemt maximaal 64 kB
+        try { if (queue.length) await store().write(qKey(), JSON.stringify(queue)); else await store().clear(qKey()); persisted.clear(); for (const x of queue) persisted.add(x.id); channel?.post("q"); } catch { lost += 1; }
+        emit();
+      }).catch(() => {});
+      return persistChain;
+    }
+    /** Aantal wijzigingen dat niet gesynchroniseerd kon worden sinds de vorige keer; zet de teller terug. */
+    function takeLost() { const n = lost; lost = 0; if (n) emit(); return n; }
     async function persistSession() {
       if (!scope || !session) return;
       try { await store().write(sKey(), JSON.stringify(session)); } catch {}
@@ -318,7 +353,7 @@
       queue = queue.filter(x => x.key !== entry.key);
       if (op.cancels) queue = queue.filter(x => x.key !== op.cancels);
       queue.push(entry);
-      if (queue.length > MAX_QUEUE) queue = queue.slice(-MAX_QUEUE);
+      if (queue.length > MAX_QUEUE) { lost += queue.length - MAX_QUEUE; queue = queue.slice(-MAX_QUEUE); }
       void persistQueue();
       emit();
       if (kick) timers.clearTimeout(kick);
@@ -328,7 +363,7 @@
     const classify = response => {
       const s = response.status;
       if (s >= 200 && s < 300) return "ok";
-      if (s === 0 || s >= 500) return "retry";
+      if (s === 0 || s === 408 || s === 425 || s >= 500) return "retry";   // tijdelijk: later opnieuw, nooit weggooien
       if (s === 401) return "auth";
       if (s === 429) return "limit";
       if (s === 420 || s === 423) return "pause";
@@ -352,7 +387,17 @@
       if (flushing) return flushing;
       if (!session || needsRelink || now() < pausedUntil || now() < rateUntil) { return Promise.resolve(false); }
       flushing = (async () => {
+        // één verstuurder tegelijk over tabbladen; de andere tabbladen krijgen de uitkomst via het kanaal
+        if (!deps.tabLock) return flushBody();
+        const got = await deps.tabLock.run("track.trakt.flush." + scope, flushBody, {wait: 0});
+        return got.ran ? got.value : false;
+      })().finally(() => { flushing = null; emit(); });
+      return flushing;
+    }
+    function flushBody() {
+      return (async () => {
         let progress = false;
+        await reloadQueue();
         emit();
         while (queue.length && session && !needsRelink) {
           const group = nextBatch();
@@ -365,9 +410,10 @@
           const response = await api(group[0].path, {method: group[0].method, body});
           const verdict = classify(response);
           if (verdict === "ok" || verdict === "drop") {
-            if (verdict === "drop") lastError = "dropped";
+            if (verdict === "drop") { lastError = "dropped"; lost++; }
             const nf = response.data?.not_found;
             if (nf && Object.values(nf).some(rows => Array.isArray(rows) && rows.length)) lastError = "notFound";
+            for (const x of group) { finished.add(x.id); if (finished.size > 2000) finished.delete(finished.values().next().value); }
             queue = queue.filter(x => !group.includes(x));
             progress = true;
             await persistQueue();
@@ -390,8 +436,7 @@
         }
         if (queue.length) scheduleFlush();
         return progress;
-      })().finally(() => { flushing = null; emit(); });
-      return flushing;
+      })();
     }
     function scheduleFlush() {
       if (flushTimer) timers.clearTimeout(flushTimer);
@@ -505,7 +550,7 @@
     }
     function stop() { if (interval) timers.clearTimeout(interval); if (flushTimer) timers.clearTimeout(flushTimer); interval = flushTimer = null; }
 
-    return {load, setSession, startDeviceLink, pollDeviceLink, syncShared, unlink, linked, token, api, enqueue, flush, pull, tick, start, stop, status, on,
+    return {load, setSession, startDeviceLink, pollDeviceLink, syncShared, unlink, linked, token, api, enqueue, flush, pull, tick, start, stop, status, on, takeLost, reloadQueue,
       markWatched, setWatchlist, setRating, addToList, isWatched, isEpisodeWatched, isListed, ratingOf,
       get needsRelink() { return needsRelink; }, get queue() { return queue.slice(); }};
   }
