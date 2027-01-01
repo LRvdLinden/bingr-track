@@ -156,12 +156,28 @@
         if (ops && patchOk !== false) {
           const list = ops(doc, res.doc);
           if (!list.length) return false;
-          try {
-            const pr = await device("patch_state", {section, ops: list});
-            if (pr?.ok === true || pr?.rev != null) { patchOk = true; return true; }   // zonder ok/rev weten we niet zeker dat de server het kent: dan de oude route
-            patchOk = false;
+          // De server past per aanroep één lijst aan (`list`, ops zonder `field`); `progress` is geen lijst: dan gaat alles via de oude route.
+          const groups = new Map();
+          let onlyLists = true;
+          for (const o of list) {
+            if (o.field !== "myList" && o.field !== "watched") { onlyLists = false; break; }
+            if (!groups.has(o.field)) groups.set(o.field, []);
+            const op = {op: o.op, id: o.id};
+            if (o.op === "set" && o.value !== undefined) op.value = o.value;
+            groups.get(o.field).push(op);
           }
-          catch (e) { if (unknownAction(e)) patchOk = false; else if (!(e?.status === 400)) throw e; /* 400 = ops geweigerd: één keer de oude route */ }
+          if (onlyLists) {
+            try {
+              let allOk = true;
+              for (const [field, gops] of groups) {
+                const pr = await device("patch_state", {section, list: field, ops: gops});
+                if (!(pr?.ok === true || pr?.rev != null)) { allOk = false; break; }   // zonder ok/rev weten we niet zeker dat de server het kent: dan de oude route
+              }
+              if (allOk) { patchOk = true; return true; }
+              patchOk = false;
+            }
+            catch (e) { if (unknownAction(e)) patchOk = false; else if (!(e?.status === 400)) throw e; /* 400 = ops geweigerd: één keer de oude route */ }
+          }
         }
         try { const put = await device("put_state", {section, data: res.doc, ...(rev != null ? {base_rev: rev} : {})}); onPut?.(put); return true; }
         catch (e) { if (e?.status === 409 && attempt < MAX_TRIES) continue; throw e; }   // conflict: opnieuw lezen en opnieuw toepassen

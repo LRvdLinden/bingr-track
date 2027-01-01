@@ -26,11 +26,12 @@ function server({mode = "rev", doc = {myList: []}, onGet} = {}) {
     if (a === "patch_state") {
       if (mode !== "rev") return {status: 400, data: {error: "unknown_action"}};
       st.patches++;
+      const field = body.list || "myList";
       for (const o of body.ops) {
-        const list = (st.doc[o.field] = Array.isArray(st.doc[o.field]) ? st.doc[o.field] : []);
+        const list = (st.doc[field] = Array.isArray(st.doc[field]) ? st.doc[field] : []);
         const i = list.findIndex(e => key0(e) === o.id);
         if (o.op === "set" && i < 0) list.push(o.value);
-        if (o.op === "remove" && i >= 0) { list.splice(i, 1); st.doc.removed = st.doc.removed || {}; (st.doc.removed[o.field] = st.doc.removed[o.field] || {})[o.id] = o.at; }
+        if (o.op === "remove" && i >= 0) { list.splice(i, 1); st.doc.removed = st.doc.removed || {}; (st.doc.removed[field] = st.doc.removed[field] || {})[o.id] = new Date().toISOString(); }
       }
       st.rev++; return ok({ok: true, rev: st.rev});
     }
